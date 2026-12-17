@@ -14,10 +14,9 @@ Every rule in [`.sops.yaml`](../.sops.yaml) has **two** recipients:
   secret to smuggle onto a new machine.
 - an **admin key** (`~/.config/sops/age/keys.txt`) that can decrypt everything.
 
-The admin key is not optional. The old `dev-dotfiles` repo encrypted its secret
-to exactly one recipient -- `desktop01`'s host key -- which meant the secret
-could only be edited from inside that VM, and would have become permanently
-undecryptable if the VM were lost. Keep the admin key backed up offline.
+The admin key is not optional. A secret encrypted to a host key alone can only
+be edited on that host, and becomes permanently undecryptable if the host is
+lost. Keep the admin key backed up offline.
 
 Deriving a host's age recipient:
 
@@ -38,10 +37,8 @@ After changing recipients in `.sops.yaml`, re-key existing files:
 sops updatekeys hosts/homelab/secrets/sops.yaml
 ```
 
-server01 has no `sops.yaml`. It used to carry one holding a single placeholder
-value, `foo`, which was declared in `sops.secrets` and decrypted on every
-activation without anything ever reading it. Its only remaining secret,
-`sealed-secrets-key.yaml`, names its own `sopsFile`.
+server01 has no `sops.yaml`: its only secret, `sealed-secrets-key.yaml`, names
+its own `sopsFile`.
 
 ## Adding a secret
 
@@ -55,11 +52,11 @@ activation without anything ever reading it. Its only remaining secret,
 Two things are deliberately **not** in this repo:
 
 - **The personal SSH keypair** (`~/.ssh/id_ed25519`). The same public key is in
-  `authorizedKeys` for `admin` on both servers, and both set
-  `wheelNeedsPassword = false` -- so that one key is root on the whole fleet. It
-  was previously committed sops-encrypted; it is now provisioned by hand, or via
-  `nixos-anywhere --extra-files` alongside the host key. `modules/home/git.nix`
-  expects it at `~/.ssh/id_ed25519.pub` for commit signing.
+  `authorizedKeys` for every host's primary user, and every host sets
+  `wheelNeedsPassword = false` -- so that one key is root on the whole fleet.
+  `just bootstrap` installs it (see [install.md](install.md)), and
+  `modules/home/git.nix` expects it at `~/.ssh/id_ed25519.pub` for commit
+  signing.
 - **`local/<host>/sealed-secrets-certificate.pem`**, the sealed-secrets public
   certificate used by `scripts/create-secret.sh`. `local/` is gitignored. Pull
   it with `just fetch-cert <host>`, and seal with the *same* host:
@@ -103,8 +100,7 @@ so they pick this up automatically.
 
 ## homelab
 
-`hosts/homelab/secrets/sops.yaml` is keyed to homelab's existing host key so
-its identity is unchanged, and holds:
+`hosts/homelab/secrets/sops.yaml` holds:
 
 - `haos/mac` -- the Home Assistant VM's MAC, pinned so the router's DHCP
   reservation survives a rebuild and Home Assistant returns on the same address.
@@ -122,21 +118,17 @@ its identity is unchanged, and holds:
   operator token in the InfluxDB UI, store that here, deploy, then delete the
   old one.
 
-### Setting the Tailscale secret
+### Replacing the Tailscale secret
 
-It ships as `REPLACE_ME`, because creating the client is console work:
+Creating the client is console work:
 
-1. In the Tailscale admin console, add a `tag:homelab` entry under `tagOwners`
-   in the ACL. **This must exist before the first join** or `tailscale up` fails
-   with a tag error.
+1. In the Tailscale admin console, make sure the ACL has a `tag:homelab` entry
+   under `tagOwners`. **It must exist before the first join** or `tailscale up`
+   fails with a tag error.
 1. Create an OAuth client with the `auth_keys` write scope, tagged `tag:homelab`.
-1. `sops hosts/homelab/secrets/sops.yaml` and replace the placeholder with the
+1. `sops hosts/homelab/secrets/sops.yaml` and set `tailscale/oauthSecret` to the
    `tskey-client-...` secret.
 
 An OAuth client secret is used rather than a plain auth key because auth keys
 expire after at most 90 days -- a from-scratch rebuild would fail whenever the
 committed one had lapsed.
-
-Until it is set, `tailscaled-autoconnect.service` fails on homelab. That is
-harmless if homelab is already on the tailnet, but it is the reason a
-from-scratch homelab will not join by itself yet.

@@ -1,8 +1,8 @@
 <!--
-  Reference snapshot of the imperatively-created `haos` libvirt domain
-  (Home Assistant OS VM). This file is NOT consumed by the flake — the VM is
-  managed imperatively with virsh/virt-install because HAOS self-updates and
-  mutates its own disk. Regenerate with: virsh --connect qemu:///system dumpxml haos
+  Reference snapshot of the `haos` libvirt domain (Home Assistant OS VM). This
+  file is NOT consumed by the flake — haos-provision (modules/nixos/libvirt-haos.nix)
+  creates the domain with virt-install, because HAOS self-updates and mutates its
+  own disk. Regenerate with: virsh --connect qemu:///system dumpxml haos
 -->
 <domain type='kvm'>
   <name>haos</name>

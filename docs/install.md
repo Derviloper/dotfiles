@@ -75,14 +75,14 @@ first activation cannot decrypt anything.
 Then everything else comes up on its own:
 
 - **server01** -- k3s starts, sops hands it the sealed-secrets controller key,
-  the app-of-apps syncs, and Argo CD brings up all twelve applications.
+  the app-of-apps syncs, and Argo CD brings up every application.
 - **homelab** -- `haos-provision` downloads the current Home Assistant OS image,
   defines the VM and autostarts it; the USB dongles attach on their own. Restore
   your Home Assistant backup from its own UI. See
   [homelab-haos.md](homelab-haos.md).
 
-`homelab` joins the tailnet unattended, provided the Tailscale OAuth secret is
-set -- see [secrets.md](secrets.md). `server01` is not on the tailnet at all: it
+`homelab` joins the tailnet unattended with the Tailscale OAuth secret -- see
+[secrets.md](secrets.md). `server01` is not on the tailnet at all: it
 is reached over ssh at the address in `~/.ssh/config.local`.
 
 ## Physical install, without the app

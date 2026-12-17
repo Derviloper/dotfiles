@@ -14,8 +14,8 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    # Pinned rather than fetched from master by scripts/install.sh: this tool
-    # partitions and installs a machine, so master-of-the-day is not what you want.
+    # An input so flake.lock pins it: it partitions and installs machines, so
+    # master-of-the-day is not what you want.
     nixos-anywhere = {
       url = "github:nix-community/nixos-anywhere";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -146,8 +146,6 @@
       formatter.${system} = treefmtEval.config.build.wrapper;
 
       devShells.${system}.default = pkgs.mkShell {
-        buildInputs = preCommit.enabledPackages;
-
         shellHook = ''
           ${preCommit.shellHook}
 
@@ -163,21 +161,21 @@
           esac
         '';
 
-        packages = with pkgs; [
-          sops
-          age
-          ssh-to-age
-          deploy-rs.packages.${system}.default
-          kubectl
-          kubernetes-helm
-          kubeseal
-          just
-          nixfmt
-          statix
-          deadnix
-          nvd
-          nh
-        ];
+        packages =
+          preCommit.enabledPackages
+          ++ (with pkgs; [
+            sops
+            age
+            ssh-to-age
+            deploy-rs.packages.${system}.default
+            kubectl
+            kubernetes-helm
+            kubeseal
+            just
+            nixfmt
+            nvd
+            nh
+          ]);
       };
 
       # One attrset rather than three `apps.${system}.<name>` paths: Nix merges
@@ -192,7 +190,6 @@
           program = "${deploy-rs.packages.${system}.default}/bin/deploy";
         };
 
-        # Used by scripts/install.sh, so the installer is pinned by flake.lock too.
         nixos-anywhere = {
           type = "app";
           meta.description = "nixos-anywhere, pinned; used by scripts/install.sh";

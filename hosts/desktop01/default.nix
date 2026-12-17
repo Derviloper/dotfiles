@@ -30,8 +30,7 @@
     daemon.settings.ip = "127.0.0.1";
   };
 
-  # PasswordAuthentication is off, so the key in profiles/base.nix -- the same one
-  # the servers take -- is the only way in, `ssh -L` included.
+  # The authorized key comes from profiles/base.nix.
   users.users.${username} = {
     isNormalUser = true;
     extraGroups = [

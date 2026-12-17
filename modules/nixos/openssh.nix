@@ -15,8 +15,7 @@
 
   services.fail2ban = {
     enable = true;
-    # A plain 10 minute ban just paces a scanner: one address on server01 was
-    # banned 297 times in a week. Each ban now doubles the last, counting bans
+    # A fixed ban only paces a scanner. Each ban doubles the last, counting bans
     # from every jail, so a host found probing SIP starts SSH bans longer too.
     bantime-increment = {
       enable = true;

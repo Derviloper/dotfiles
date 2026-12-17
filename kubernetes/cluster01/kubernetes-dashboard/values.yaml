@@ -1,13 +1,10 @@
-# Both removed when authentik was dropped left this unsafe:
+# A cluster-admin dashboard, so deliberately without:
 #
-# 1. The kubernetes.derviloper.de IngressRoute lost its forwardAuth middleware,
-#    leaving a public login page in front of a cluster-admin dashboard. Use:
+# 1. A public IngressRoute. Reach it with:
 #      kubectl -n kubernetes-dashboard port-forward svc/kubernetes-dashboard-kong-proxy 8443:443
-# 2. The dashboard-admin-token Secret was a never-expiring cluster-admin bearer
-#    token, unrevokable without deleting the ServiceAccount. Mint one per use:
+# 2. A long-lived token Secret, which would never expire and could not be revoked
+#    without deleting the ServiceAccount. Mint a token per use:
 #      kubectl -n kubernetes-dashboard create token dashboard-admin --duration=1h
-#
-# The ServiceAccount and its binding stay, so minting still works.
 extras:
   manifests:
     - apiVersion: v1
@@ -34,7 +31,6 @@ kong:
     tls:
       enabled: false
 
-# The project was archived in January 2026 and its chart repo moved to
-# kubernetes-retired.github.io/dashboard. The pin still resolves, but this is an
-# unmaintained component holding a cluster-admin binding -- worth replacing with
-# k9s or Headlamp, or dropping.
+# Upstream is archived (kubernetes-retired), so this is an unmaintained
+# component holding a cluster-admin binding -- worth replacing with k9s or
+# Headlamp, or dropping.

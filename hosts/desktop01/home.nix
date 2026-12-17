@@ -17,8 +17,7 @@
   local.liveConfig.enable = true;
 
   # Per-project toolchains pinned by each project's flake (nvm covers projects
-  # that only ship an .nvmrc). The shell hook lives in profiles/desktop.nix, since
-  # zsh is configured at system level and enableZshIntegration has no hook here.
+  # that only ship an .nvmrc). The zsh hook is in profiles/desktop.nix.
   programs.direnv = {
     enable = true;
     nix-direnv.enable = true;

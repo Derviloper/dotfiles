@@ -3,17 +3,15 @@ global:
 configs:
   cm:
     exec.enabled: true
-    # The only way in since authentik (and with it dex.config) was removed.
-    # argocd-secret is *owned* by the SealedSecret below, so the controller
-    # reconciles its data down to exactly the keys it holds and strips the bcrypt
-    # hash argocd-server writes at bootstrap -- leaving nothing to compare against.
-    # The hash must therefore be sealed in rather than set at runtime. To rotate:
+    # The only login; there is no SSO. argocd-secret is *owned* by the
+    # SealedSecret below, so the controller reconciles its data down to exactly
+    # the keys it holds and strips the bcrypt hash argocd-server writes at
+    # bootstrap -- leaving nothing to compare against. The hash must therefore be
+    # sealed in rather than set at runtime. To rotate:
     #   argocd account bcrypt --password <new>
     # and seal it as admin.password alongside an RFC3339 admin.passwordMtime of
     # now, which is what invalidates sessions issued under the old password.
     admin.enabled: true
-  # policy.csv granted to authentik groups that no longer exist; restore group
-  # rules here if an identity provider is reintroduced.
   params:
     # Safe only because Traefik terminates TLS in front of argocd-server.
     server.insecure: true

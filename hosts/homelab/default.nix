@@ -1,4 +1,4 @@
-{ config, ... }:
+{ config, username, ... }:
 let
   # influxdb2's provisioning reads the password and HA token files as the service
   # user, not through LoadCredential, and re-applies both on every start -- hence
@@ -122,7 +122,7 @@ in
   systemd.services.influxdb2.unitConfig.RequiresMountsFor = [ "/var/lib/influxdb2" ];
 
   # The authorized key comes from profiles/base.nix.
-  users.users.admin = {
+  users.users.${username} = {
     isNormalUser = true;
     extraGroups = [
       "wheel"

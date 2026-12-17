@@ -32,12 +32,6 @@ extraObjects:
           creationTimestamp: null
           name: postgresql-cluster-superuser
           namespace: postgresql
-# The `authentik` database and role were removed: authentik was dropped in Jan
-# 2026, but this kept provisioning a role whose password was already in the old
-# history in plaintext. CNPG only ever creates from the declarative list, so drop
-# the leftovers on the cluster once:
-#   kubectl -n postgresql exec -it postgresql-cluster-1 -- \
-#     psql -c 'DROP DATABASE IF EXISTS authentik' -c 'DROP ROLE IF EXISTS authentik'
 databases:
   # Sealed as postgresql-<name>-secret in this namespace -- the name
   # templates/sealedsecret.yaml renders, and a value sealed under any other will

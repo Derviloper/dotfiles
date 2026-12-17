@@ -106,12 +106,12 @@ let
       done
     '';
 
-  # The qcow2 cannot live in the Nix store: HAOS self-updates and writes to its own
-  # disk, so the image is mutable state. Hence an imperative one-shot bootstrap,
-  # running the same virt-install the docs describe rather than a frozen XML, so the
-  # two cannot drift and libvirt keeps re-deriving OVMF and machine-type details.
   macFile = config.sops.secrets."haos/mac".path;
 
+  # The qcow2 cannot live in the Nix store: HAOS self-updates and writes to its own
+  # disk, so the image is mutable state. Hence an imperative one-shot bootstrap,
+  # running virt-install rather than defining a frozen XML, so libvirt keeps
+  # re-deriving OVMF and machine-type details.
   provision = pkgs.writeShellScript "haos-provision" ''
     set -euo pipefail
 
@@ -153,6 +153,14 @@ let
       --import --graphics none --boot uefi --noautoconsole
 
     virsh --connect qemu:///system autostart haos
+
+    # Into the persistent definition, so the dongles come back whenever the domain
+    # starts. virt-install cannot do this: it resolves vendor:product against the
+    # host and fails for an unplugged dongle. The running instance is the
+    # haos-usb-reattach units' job.
+    ${lib.concatMapStrings (d: ''
+      virsh --connect qemu:///system attach-device haos ${hostdevXml d} --config
+    '') haosUsbDevices}
   '';
 in
 {

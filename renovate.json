@@ -6,15 +6,9 @@
   },
   "packageRules": [
     {
-      "description": "Never bump sealed-secrets and traefik together: if sealing breaks you lose the Cloudflare token and ACME with it.",
+      "description": "Never bump sealed-secrets and traefik in the same sync: if sealing breaks you lose the Cloudflare token and ACME with it. Neither gets a PR until approved on the Dependency Dashboard, so approve one, merge it and let it sync before approving the other.",
       "matchPackageNames": ["sealed-secrets", "traefik"],
-      "groupName": null,
-      "schedule": ["before 9am on monday"]
-    },
-    {
-      "description": "Kubernetes control plane and GitOps engine get their own PRs.",
-      "matchPackageNames": ["argo-cd", "kube-prometheus-stack"],
-      "automerge": false
+      "dependencyDashboardApproval": true
     },
     {
       "description": "n8n tags its beta line with plain semver on Docker Hub, indistinguishable from stable. GitHub marks those releases as prereleases, which Renovate skips. The n8nio/runners sidecar reuses this tag, so it needs no rule of its own.",

@@ -14,7 +14,7 @@ fi
 
 # The one mistake here that cannot be undone, and VPS images routinely present
 # /dev/vda where bare metal had /dev/sda. Read the device from the evaluated
-# config rather than grepping disko.nix, so this cannot disagree with disko.
+# config, so this cannot disagree with disko.
 want=$(nix eval --raw ".#nixosConfigurations.$server.config.disko.devices.disk.main.device")
 have=$(ssh "$target_host" 'lsblk -dno PATH,SIZE,TYPE' | awk '$3 == "disk"')
 

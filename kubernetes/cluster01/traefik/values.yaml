@@ -1,16 +1,14 @@
-# The traefik.derviloper.de IngressRoute to api@internal was removed: it lost its
-# forwardAuth middleware when authentik was dropped, leaving /api/rawdata -- the
-# full router and middleware topology -- publicly readable. Do not re-add a public
-# route without authentication in front. Reach the dashboard with:
+# No public route to the dashboard: api@internal serves /api/rawdata, the full
+# router and middleware topology, and nothing authenticates in front of it. Do
+# not add one without authentication. Reach the dashboard with:
 #   kubectl -n traefik port-forward deploy/traefik 9000:9000
 #   open http://127.0.0.1:9000/dashboard/
 ports:
   web:
     port: 80
     nodePort: 30000
-    # Every hostname is proxied by Cloudflare, yet over a third of requests came
-    # straight to the origin IP -- scanners, and anyone else who knows the IP can
-    # skip Cloudflare by sending the right Host header. This refuses any
+    # Every hostname is proxied by Cloudflare, but anyone who knows the origin IP
+    # could skip it by sending the right Host header. This refuses any
     # connection that is not from Cloudflare's edge. A hostname switched to
     # "DNS only" in Cloudflare gets a 403 until it is proxied again.
     middlewares: &cloudflare-only

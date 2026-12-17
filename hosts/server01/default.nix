@@ -2,6 +2,7 @@
   config,
   modulesPath,
   pkgs,
+  username,
   ...
 }:
 {
@@ -37,9 +38,8 @@
       role = "server";
 
       # Pinned so a nixpkgs bump cannot move the control plane inside an unrelated
-      # deploy (25.11 defaulted to 1.34, 26.05 to 1.35). Currently the nixpkgs
-      # default anyway. Bump as its own change, one minor at a time -- k3s does
-      # not support downgrades.
+      # deploy. Bump as its own change, one minor at a time -- k3s does not
+      # support downgrades.
       package = pkgs.k3s_1_35;
 
       disable = [ "traefik" ];
@@ -72,11 +72,8 @@
 
     # Bans SIP scanners on the asterisk pod, which writes its security log here
     # through a hostPath. Extends the stock [asterisk] jail (its filter, maxretry
-    # 10 in 10m, a ban on TCP and UDP). The filter matches every failed-auth
-    # event and neither ChallengeSent nor SuccessfulAuth -- checked with
-    # fail2ban-regex against this pod's log -- and the phones logged no failure
-    # in 30 days of Loki history. So a ban takes a wrong password, e.g. a handset
-    # after a reset.
+    # 10 in 10m, a ban on TCP and UDP). The filter matches failed auths only, but
+    # a handset with a wrong password, e.g. after a reset, trips it too.
     fail2ban.jails.asterisk.settings = {
       logpath = "/var/log/asterisk/security";
       # The module defaults to the journal, which never sees container output.
@@ -141,7 +138,7 @@
   };
 
   # The authorized key comes from profiles/base.nix.
-  users.users.admin = {
+  users.users.${username} = {
     isNormalUser = true;
     extraGroups = [ "wheel" ];
   };

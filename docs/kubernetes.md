@@ -37,9 +37,9 @@ The Kubernetes Dashboard needs a token. Mint a short-lived one:
 kubectl -n kubernetes-dashboard create token dashboard-admin --duration=1h
 ```
 
-There is deliberately no long-lived token Secret. The previous configuration
-shipped a legacy `kubernetes.io/service-account-token` bound to `cluster-admin`
-that never expired and could not be revoked without deleting the ServiceAccount.
+There is deliberately no long-lived token Secret: a
+`kubernetes.io/service-account-token` bound to `cluster-admin` never expires and
+cannot be revoked without deleting the ServiceAccount.
 
 ## Cloudflare in front
 
@@ -96,7 +96,7 @@ just seal
 ```
 
 which needs `local/server01/sealed-secrets-certificate.pem` (gitignored -- pull
-it with `kubeseal --fetch-cert`).
+it with `just fetch-cert`).
 
 ## Upgrading charts
 
@@ -105,7 +105,8 @@ Two rules learned the hard way:
 
 - Bump one chart at a time and let it sync before the next.
 - **Never** bump `sealed-secrets` and `traefik` in the same sync. If sealing
-  breaks you lose the Cloudflare API token, and ACME goes with it.
+  breaks you lose the Cloudflare API token, and ACME goes with it. Renovate
+  opens neither PR until you approve it on its Dependency Dashboard issue.
 
 ## Pausing GitOps
 

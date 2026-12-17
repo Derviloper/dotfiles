@@ -1,51 +1,23 @@
 # Home Assistant OS VM (homelab)
 
 The host configuration provides everything HAOS needs declaratively: a `br0` LAN
-bridge over `enp2s0` and `libvirtd` with `admin` in the `libvirtd` group. On a
-freshly installed host those are in place after `just install homelab` -- no extra
-config needed.
+bridge over `enp2s0`, `libvirtd` with `admin` in the `libvirtd` group, USB
+passthrough for the dongles, and the VM itself.
 
-Only the **VM itself is imperative**: HAOS self-updates and continuously writes to
-its own disk, so its qcow2 lives as mutable state in `/var/lib/libvirt/images`,
-**not** in the Nix store. A redacted dump of the domain is kept at
-[haos-domain.xml.example](haos-domain.xml.example). Run the steps below once, on
-the host, as `admin`.
+Only the **VM's disk is mutable state**: HAOS self-updates and continuously
+writes to it, so its qcow2 lives in `/var/lib/libvirt/images`, **not** in the
+Nix store. A redacted dump of the domain is kept at
+[haos-domain.xml.example](haos-domain.xml.example).
 
-## 1 Download the latest HAOS KVM image
+## 1 Provisioning
 
-```sh
-workdir="$(mktemp -d -p "$HOME")"; cd "$workdir"
+On a fresh install, `haos-provision.service` downloads the latest HAOS KVM image,
+grows it to 64G, creates the `haos` domain with `virt-install` on `br0`, marks it
+autostart and adds the USB dongles to it. The MAC comes from the sops secret
+`haos/mac`, so the router's DHCP reservation keeps working. Once the image exists
+the unit does nothing.
 
-url="$(nix shell nixpkgs#curl nixpkgs#jq -c bash -c '
-  curl -fsSL https://api.github.com/repos/home-assistant/operating-system/releases/latest |
-  jq -r ".assets[] | select(.name | test(\"^haos_ova-.*[.]qcow2[.]xz$\")) | .browser_download_url" |
-  head -n1')"
-
-nix shell nixpkgs#curl       -c curl -fL "$url" -o haos.qcow2.xz
-nix shell nixpkgs#xz         -c xz --decompress haos.qcow2.xz
-nix shell nixpkgs#qemu-utils -c qemu-img resize haos.qcow2 64G
-
-sudo install -d -m 0755 /var/lib/libvirt/images
-sudo mv haos.qcow2 /var/lib/libvirt/images/haos.qcow2
-sudo chown root:root /var/lib/libvirt/images/haos.qcow2
-```
-
-## 2 Create and autostart the VM
-
-```sh
-virt-install --connect qemu:///system \
-  --name haos --description "Home Assistant OS" \
-  --os-variant generic \
-  --memory 4096 --vcpus 4 --cpu host-passthrough --machine q35 \
-  --disk path=/var/lib/libvirt/images/haos.qcow2,format=qcow2,bus=scsi \
-  --controller type=scsi,model=virtio-scsi \
-  --network bridge=br0,model=virtio \
-  --import --graphics none --boot uefi --noautoconsole
-
-virsh --connect qemu:///system autostart haos
-```
-
-`--memory`/`--vcpus` are sized for this host (16 GiB / 4-core N150). Home
+The VM gets 4 GiB and 4 vCPUs, sized for this host (16 GiB / 4-core N150). Home
 Assistant's working set is about 2 GiB, so 4 GiB leaves it headroom and the
 rest to the host's own services (InfluxDB). Without the cap the guest fills
 every GiB it is given with page cache, which the host never gets back.
@@ -64,7 +36,7 @@ running guest right away through the memory balloon, but only up to the maximum
 it was started with. `setvcpus --config` likewise needs that shutdown and
 start.
 
-## 3 Reach Home Assistant
+## 2 Reach Home Assistant
 
 First boot takes a few minutes while HAOS prepares its partitions, then open
 <http://homeassistant.local:8123> (or `http://<vm-ip>:8123`). Find the VM's IP
@@ -79,9 +51,17 @@ Create a DHCP reservation for that MAC in the router so the address is stable, a
 use Home Assistant's own backup system with an off-machine copy — the qcow2 on the
 same box is not disaster recovery.
 
-## 4 USB radios (Zigbee / Z-Wave / Bluetooth)
+## 3 USB radios (Zigbee / Z-Wave / Bluetooth)
 
-Find the dongle's vendor:product IDs (`nix shell nixpkgs#usbutils -c lsusb`), then:
+The dongles are listed in `haosUsbDevices` in `modules/nixos/libvirt-haos.nix`,
+matched by vendor:product ID. For each one the host keeps its own serial driver
+off the device and re-attaches it to the running VM on every boot and every
+replug, so reconnecting a dongle needs no VM restart.
+
+To add one, find its IDs (`nix shell nixpkgs#usbutils -c lsusb`), add an entry
+there and `just deploy homelab`. `haos-provision` only adds dongles to a domain
+it creates, so on the existing VM also add it to the domain by hand, or it is
+missing whenever the VM itself is started:
 
 ```sh
 virsh --connect qemu:///system shutdown haos
@@ -98,16 +78,15 @@ virsh --connect qemu:///system start haos
 `startupPolicy="optional"` lets the VM boot even when a dongle is unplugged —
 libvirt skips any missing device instead of refusing to start the whole guest.
 Without it (the default, `mandatory`), an absent USB radio blocks the VM from
-starting. The dongle is only re-attached on VM start, so reconnect it and restart
-the guest to bring the integration back.
+starting.
 
-## 5 Host metrics (Glances)
+## 4 Host metrics (Glances)
 
 The host runs Glances on port 61208, reachable from the LAN only. In Home
 Assistant add the **Glances** integration with host `homelab.local` (or the
 host's IP), port `61208`, no username/password, SSL off.
 
-## 6 Long-term history (InfluxDB)
+## 5 Long-term history (InfluxDB)
 
 The host runs InfluxDB 2 on port 8086, reachable from the LAN only. Its state
 lives on the external USB HDD (`/mnt/hdd/influxdb2`, bind-mounted onto
@@ -149,8 +128,8 @@ journalctl -u libvirtd
 
 ## Why `modules/nixos/libvirt-haos.nix` looks the way it does
 
-That module is deliberately verbose and is preserved verbatim from the original
-homelab repo. It encodes two failure modes that are not obvious from the code:
+That module is deliberately verbose. It encodes two failure modes that are not
+obvious from the code:
 
 - `libvirt-guests` suspends the domain to disk on shutdown and restores it on
   boot, and the save image embeds the **host** USB bus/devnum the dongle had when

@@ -3,6 +3,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
   schedule:
     # Nightly, so the expensive desktop01 closure builds once a day.
     - cron: "0 4 * * *"
@@ -41,9 +42,9 @@ jobs:
       - run: nix build --print-build-logs ".#nixosConfigurations.${{ matrix.host }}.config.system.build.toplevel"
   build-desktop:
     name: Build desktop01
-    # X11 + Brave + VS Code + rustup crowds a 14 GB runner, so this runs nightly
-    # and on main rather than per pull request.
-    if: github.event_name == 'schedule' || github.event_name == 'push'
+    # X11 + Brave + VS Code + rustup crowds a 14 GB runner, so this skips pull
+    # requests: it runs nightly, on main, and when dispatched for a flake update.
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5

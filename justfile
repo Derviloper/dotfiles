@@ -96,7 +96,7 @@ fetch-cert host="server01":
 seal host="server01":
     ./scripts/create-secret.sh {{ host }}
 
-# Refresh flake inputs. CI builds the result on the PR.
+# Refresh flake inputs.
 update:
     nix flake update
 
