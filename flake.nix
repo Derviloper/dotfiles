@@ -4,6 +4,10 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
 
+    # Glances 4 for homelab only: Glances 5 serves just REST API v5, which Home
+    # Assistant's integration cannot read yet. Drop this once it can.
+    nixpkgs-glances.url = "github:NixOS/nixpkgs/nixos-26.05";
+
     home-manager = {
       url = "github:nix-community/home-manager/release-26.11";
       inputs.nixpkgs.follows = "nixpkgs";

@@ -1,4 +1,10 @@
-{ config, username, ... }:
+{
+  config,
+  inputs,
+  pkgs,
+  username,
+  ...
+}:
 let
   # influxdb2's provisioning reads the password and HA token files as the service
   # user, not through LoadCredential, and re-applies both on every start -- hence
@@ -80,8 +86,19 @@ in
   };
 
   services = {
-    # Host metrics for Home Assistant's Glances integration.
-    glances.enable = true;
+    # Host metrics for Home Assistant's Glances integration, which reads REST API
+    # v4 and v3 only -- hence Glances 4 from the pinned nixpkgs (flake.nix). The
+    # explicit bind is for Glances 5, which listens on 127.0.0.1 by default; the
+    # firewall above limits the port to br0 either way.
+    glances = {
+      enable = true;
+      package = inputs.nixpkgs-glances.legacyPackages.${pkgs.stdenv.hostPlatform.system}.glances;
+      extraArgs = [
+        "--webserver"
+        "--bind"
+        "0.0.0.0"
+      ];
+    };
 
     # Long-term history for Home Assistant (docs/homelab-haos.md), stored on the
     # HDD above. The org, bucket and HA's write token are provisioned from sops,

@@ -43,6 +43,10 @@ let
     link="/sys/bus/usb/devices/$intf/driver"
     [ -e "$link" ] || exit 0
     drv=$(basename "$(readlink -f "$link")")
+    # usbfs is QEMU holding the dongle for the running VM. `udevadm trigger`
+    # replays add events (a switch that updates systemd does), and unbinding it
+    # would reset the dongle under the guest.
+    [ "$drv" = usbfs ] && exit 0
     echo "$intf" > "/sys/bus/usb/drivers/$drv/unbind" 2>/dev/null || true
   '';
 
