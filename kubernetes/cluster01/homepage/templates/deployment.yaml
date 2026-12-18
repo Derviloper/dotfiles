@@ -21,7 +21,7 @@ spec:
     spec:
       containers:
         - name: homepage
-          image: ghcr.io/derviloper/homepage:{{ .Values.image.tag }}
+          image: {{ .Values.image.repository }}:{{ .Values.image.tag }}
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 3000

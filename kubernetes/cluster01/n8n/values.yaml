@@ -4,7 +4,7 @@ image:
   # through GitHub releases, where betas are flagged, so only stable bumps land.
   # The runners sidecar reuses this tag: n8n requires both images at the same
   # version, and one tag means Renovate cannot bump them apart.
-  tag: 2.39.10
+  tag: 2.50.15
 host: n8n.derviloper.de
 # Schedule triggers fire in this zone. server01 itself runs UTC.
 timezone: Europe/Berlin
@@ -48,7 +48,7 @@ runners:
 # - owner-email, owner-password-hash: applied to the owner account at every
 #   boot. To change the password, replace just that key and restart:
 #     mkpasswd -m bcrypt -R 12 | tr -d '\n' | kubeseal --raw --from-file=/dev/stdin \
-#       --cert local/server01/sealed-secrets-certificate.pem --namespace n8n --name n8n
+#       --cert kubernetes/cluster01/sealed-secrets/cert.pem --namespace n8n --name n8n
 #     kubectl -n n8n rollout restart deploy/n8n
 # - runners-auth-token: shared by n8n and the runners sidecar, and by nothing
 #   else, so no copy is kept. Rotate by sealing any fresh random value the same

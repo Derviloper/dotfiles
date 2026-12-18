@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["config:recommended", ":dependencyDashboard"],
+  "extends": ["config:recommended", ":dependencyDashboard", "helpers:pinGitHubActionDigests"],
   "argocd": {
     "managerFilePatterns": ["/kubernetes/.+/application\\.yaml$/"]
   },
@@ -17,6 +17,12 @@
       "overrideDatasource": "github-releases",
       "overridePackageName": "n8n-io/n8n",
       "extractVersion": "^n8n@(?<version>.+)$"
+    },
+    {
+      "description": "Tags look like 22.10.1_debian-trixie. The suffix is the base image: never switch it, only bump the version in front.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["andrius/asterisk"],
+      "versioning": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)_(?<compatibility>.+)$"
     }
   ]
 }

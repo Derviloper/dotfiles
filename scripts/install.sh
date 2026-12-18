@@ -2,7 +2,7 @@
 # Install a host from scratch with nixos-anywhere. ERASES THE TARGET DISK.
 set -euo pipefail
 
-server="${1:-server01}"
+server="${1:?usage: install.sh <host>}"
 
 printf 'Connect as root? (y/N): '
 read -r use_root
@@ -17,15 +17,24 @@ fi
 # config, so this cannot disagree with disko.
 want=$(nix eval --raw ".#nixosConfigurations.$server.config.disko.devices.disk.main.device")
 have=$(ssh "$target_host" 'lsblk -dno PATH,SIZE,TYPE' | awk '$3 == "disk"')
+# disko may name a /dev/disk/by-id link, while lsblk lists kernel names.
+real=$(ssh "$target_host" readlink -f "$want")
 
-if ! grep -qE "^${want}[[:space:]]" <<<"$have"; then
+if ! grep -qE "^${real}[[:space:]]" <<<"$have"; then
   echo "ERROR: $server's disko.nix formats '$want', which the target does not have." >&2
   echo "Disks on $target_host:" >&2
   awk '{ print "  " $0 }' <<<"$have" >&2
   echo "Fix hosts/$server/disko.nix before installing." >&2
   exit 1
 fi
-echo "Disk check: $want present on $target_host."
+echo "Disk check: $want ($real) present on $target_host."
+
+echo "This ERASES $want on $target_host and installs $server."
+read -r -p "Type the hostname to confirm: " confirm
+if [[ $confirm != "$server" ]]; then
+  echo "aborted" >&2
+  exit 1
+fi
 
 extra_files=$(mktemp -d)
 cleanup() { rm -rf "$extra_files"; }

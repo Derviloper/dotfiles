@@ -1,30 +1,58 @@
+# One binary on a local volume: no object store, no caches, no gateway. At this
+# scale those only add pods and memory -- the two memcached caches alone
+# requested 3.6Gi. Kept 31 days, then the compactor deletes them.
+deploymentMode: SingleBinary
 loki:
+  auth_enabled: false
   commonConfig:
     replication_factor: 1
+  storage:
+    type: filesystem
   schemaConfig:
     configs:
       - from: "2024-04-01"
         store: tsdb
-        object_store: s3
+        object_store: filesystem
         schema: v13
         index:
           prefix: loki_index_
           period: 24h
-  pattern_ingester:
-    enabled: true
   limits_config:
+    retention_period: 744h
     allow_structured_metadata: true
     volume_enabled: true
+  compactor:
+    retention_enabled: true
+    delete_request_store: filesystem
+  pattern_ingester:
+    enabled: true
   ruler:
     enable_api: true
-  auth_enabled: false
-chunksCache:
-  allocatedMemory: 2048
-minio:
-  enabled: true
-deploymentMode: SingleBinary
 singleBinary:
   replicas: 1
+  persistence:
+    enabled: true
+    size: 10Gi
+  # Memory limit, CPU request only -- asterisk/values.yaml explains why.
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 1Gi
+minio:
+  enabled: false
+chunksCache:
+  enabled: false
+resultsCache:
+  enabled: false
+gateway:
+  enabled: false
+lokiCanary:
+  enabled: false
+# The Helm test needs the canary.
+test:
+  enabled: false
 backend:
   replicas: 0
 read:

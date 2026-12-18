@@ -22,6 +22,7 @@ in
     secrets = {
       "haos/mac" = { };
       "tailscale/oauthSecret" = { };
+      "cloudflared/credentials".restartUnits = [ "cloudflared-tunnel-homelab.service" ];
       "influxdb2/adminPassword" = influxSecret;
       "influxdb2/adminToken" = influxSecret;
       "influxdb2/homeassistantToken" = influxSecret;
@@ -104,14 +105,26 @@ in
       };
     };
 
+    # Home Assistant from the internet over an outbound-only tunnel, so nothing is
+    # opened on the router or here (docs/homelab-haos.md). Named rather than keyed
+    # by tunnel ID: cloudflared reads the ID from the credentials file.
+    cloudflared = {
+      enable = true;
+      tunnels.homelab = {
+        credentialsFile = config.sops.secrets."cloudflared/credentials".path;
+        ingress."ha.derviloper.de" = "http://192.168.178.206:8123"; # the HAOS VM's DHCP reservation
+        default = "http_status:404";
+      };
+    };
+
     avahi = {
       enable = true;
       nssmdns4 = true;
       openFirewall = true;
-      publish = {
-        enable = true;
-        addresses = true;
-        workstation = true;
+      settings.publish = {
+        disable-publishing = false;
+        publish-addresses = true;
+        publish-workstation = true;
       };
     };
   };

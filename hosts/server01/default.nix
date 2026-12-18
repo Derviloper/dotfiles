@@ -1,10 +1,24 @@
 {
   config,
+  lib,
   modulesPath,
   pkgs,
   username,
   ...
 }:
+let
+  # The chart version Argo CD runs itself at: the first targetRevision in its
+  # Application, the chart source (the second is the git ref for $values).
+  argocdVersion = lib.head (
+    lib.concatLists (
+      lib.filter (m: m != null) (
+        map (builtins.match " *targetRevision: ([0-9][^ ]*)") (
+          lib.splitString "\n" (builtins.readFile ../../kubernetes/cluster01/argocd/application.yaml)
+        )
+      )
+    )
+  );
+in
 {
   imports = [
     (modulesPath + "/installer/scan/not-detected.nix")
@@ -20,16 +34,9 @@
     key = "";
   };
 
-  boot = {
-    loader.grub = {
-      efiSupport = true;
-      efiInstallAsRemovable = true;
-    };
-
-    kernel.sysctl = {
-      "fs.inotify.max_user_instances" = 512;
-      "fs.inotify.max_user_watches" = 2048;
-    };
+  boot.loader.grub = {
+    efiSupport = true;
+    efiInstallAsRemovable = true;
   };
 
   services = {
@@ -44,17 +51,25 @@
 
       disable = [ "traefik" ];
 
+      # The control plane runs outside any pod, so without reservations kubelet
+      # hands its memory to pods and evicts only once the node is already short.
+      extraFlags = [
+        "--kubelet-arg=system-reserved=cpu=250m,memory=768Mi"
+        "--kubelet-arg=kube-reserved=cpu=250m,memory=1Gi"
+        "--kubelet-arg=eviction-hard=memory.available<500Mi,nodefs.available<10%"
+      ];
+
       autoDeployCharts = {
         argocd = {
           name = "argo-cd";
           repo = "https://argoproj.github.io/argo-helm";
           # The *bootstrap* Argo CD, installed by NixOS before Argo CD manages
-          # itself. Renovate only watches kubernetes/**/application.yaml, so keep
-          # this in step with kubernetes/cluster01/argocd/application.yaml by hand;
-          # drift is invisible until server01 is reinstalled. After a version
-          # change, refresh the hash from the `got:` value in the mismatch error of:
+          # itself, at the version that Argo CD then manages -- one release, so
+          # the two must never differ. A Renovate bump of that Application
+          # therefore fails this build until the hash is refreshed from the `got:`
+          # value in the mismatch error of:
           #   nix build .#nixosConfigurations.server01.config.system.build.toplevel
-          version = "8.3.0";
+          version = argocdVersion;
           hash = "sha256-pIfbHJ4vafOPttJ/4ZupkObWQHl77KeOhFszkc4jkaQ=";
           targetNamespace = "argocd";
           createNamespace = true;

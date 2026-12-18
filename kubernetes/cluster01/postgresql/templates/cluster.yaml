@@ -3,6 +3,10 @@ kind: Cluster
 metadata:
   name: {{ .Release.Name }}-cluster
   namespace: {{ .Release.Namespace }}
+  # Holds the only copy of n8n's data. Argo CD never deletes it, even when this
+  # app goes; the PVCs are owned by it and stay too.
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
 spec:
   {{- .Values.cluster | toYaml | nindent 2 }}
   {{- /* `with` skips the block entirely when there are no databases. Emitting

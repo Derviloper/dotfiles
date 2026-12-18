@@ -49,19 +49,70 @@ its own `sopsFile`.
 
 ## Provisioned out of band
 
-Two things are deliberately **not** in this repo:
+**The personal SSH keypair** (`~/.ssh/id_ed25519`) is deliberately not in this
+repo. The same public key is in `authorizedKeys` for every host's primary user,
+and every host sets `wheelNeedsPassword = false` -- so that one key is root on
+the whole fleet. `just bootstrap` installs it (see [install.md](install.md)),
+and `modules/home/git.nix` expects it at `~/.ssh/id_ed25519.pub` for commit
+signing.
 
-- **The personal SSH keypair** (`~/.ssh/id_ed25519`). The same public key is in
-  `authorizedKeys` for every host's primary user, and every host sets
-  `wheelNeedsPassword = false` -- so that one key is root on the whole fleet.
-  `just bootstrap` installs it (see [install.md](install.md)), and
-  `modules/home/git.nix` expects it at `~/.ssh/id_ed25519.pub` for commit
-  signing.
-- **`local/<host>/sealed-secrets-certificate.pem`**, the sealed-secrets public
-  certificate used by `scripts/create-secret.sh`. `local/` is gitignored. Pull
-  it with `just fetch-cert <host>`, and seal with the *same* host:
-  `just seal <host>`. A SealedSecret encrypted to the wrong cluster's
-  controller is accepted by the API server and then never decrypts.
+## The sealed-secrets key
+
+`hosts/server01/secrets/sealed-secrets-key.yaml` holds **every** private key of
+the sealed-secrets controller, and k3s applies it at boot. The matching public
+certificate is committed as `kubernetes/cluster01/sealed-secrets/cert.pem`, and
+`just seal` encrypts against that, offline.
+
+Both copies are only complete because key renewal is off (`keyrenewperiod: "0"`
+in `kubernetes/cluster01/sealed-secrets/application.yaml`). The controller would
+otherwise mint a new key every 30 days that exists nowhere but the cluster, and
+a reinstall would leave everything sealed since unreadable. The bootstrap canary
+in `just bootstrap` only proves this file decrypts, not that it is current.
+
+After any deliberate change to the controller's keys, export them all again and
+refresh the certificate:
+
+```sh
+{
+  printf 'apiVersion: v1\nkind: Namespace\nmetadata:\n  name: sealed-secrets\n---\n'
+  kubectl -n sealed-secrets get secret -l sealedsecrets.bitnami.com/sealed-secrets-key -o yaml |
+    yq 'del(.items[].metadata.uid, .items[].metadata.resourceVersion, .items[].metadata.creationTimestamp, .items[].metadata.managedFields)'
+} > "$XDG_RUNTIME_DIR/keys.yaml"
+sops encrypt --filename-override hosts/server01/secrets/sealed-secrets-key.yaml \
+  "$XDG_RUNTIME_DIR/keys.yaml" > hosts/server01/secrets/sealed-secrets-key.yaml
+rm "$XDG_RUNTIME_DIR/keys.yaml"
+kubeseal --controller-namespace sealed-secrets --controller-name sealed-secrets \
+  --fetch-cert > kubernetes/cluster01/sealed-secrets/cert.pem
+```
+
+## Rotating a host key
+
+Taking a recipient out of `.sops.yaml` revokes nothing: the repository is
+public, and every older ciphertext stays decryptable by whoever holds that key.
+server01's SSH host key *is* its sops identity, so if an admin key that once
+encrypted it may survive somewhere, replace it. From desktop01, in
+`nix develop`:
+
+```sh
+ssh-keygen -t ed25519 -N '' -C server01 -f "$XDG_RUNTIME_DIR/hk"
+ssh-to-age < "$XDG_RUNTIME_DIR/hk.pub"   # the new &server01 in .sops.yaml
+sops encrypt --filename-override hosts/server01/secrets/ssh_host_ed25519_key \
+  "$XDG_RUNTIME_DIR/hk" > hosts/server01/secrets/ssh_host_ed25519_key
+cp "$XDG_RUNTIME_DIR/hk.pub" hosts/server01/secrets/ssh_host_ed25519_key.pub
+sops updatekeys -y hosts/server01/secrets/sealed-secrets-key.yaml
+sops rotate -i hosts/server01/secrets/sealed-secrets-key.yaml
+
+ssh server01 'sudo install -m 600 /dev/stdin /etc/ssh/ssh_host_ed25519_key' < "$XDG_RUNTIME_DIR/hk"
+ssh server01 'sudo install -m 644 /dev/stdin /etc/ssh/ssh_host_ed25519_key.pub' < "$XDG_RUNTIME_DIR/hk.pub"
+ssh server01 'sudo systemctl restart sshd'
+ssh-keygen -R <origin address>           # then reconnect and compare with:
+ssh-keygen -lf hosts/server01/secrets/ssh_host_ed25519_key.pub
+just deploy server01                     # sops-nix now decrypts with the new identity
+rm "$XDG_RUNTIME_DIR"/hk*
+```
+
+Deploy promptly after swapping the key: until then, the next activation cannot
+decrypt the sealed-secrets key, although the running cluster is unaffected.
 
 ## Blast radius
 
@@ -73,7 +124,8 @@ key unseals every `SealedSecret` in `kubernetes/`. Two consequences:
 - The admin age key belongs on a hardware token or an offline backup, not just
   on a laptop.
 - This repository is public. The confidentiality of every cluster secret rests
-  entirely on that age key.
+  entirely on that age key -- and on every admin key that ever had access, since
+  history keeps their ciphertexts (see [Rotating a host key](#rotating-a-host-key)).
 
 ## Machine-local ssh addresses
 
@@ -108,6 +160,10 @@ so they pick this up automatically.
   rather than refusing to create the VM.
 - `tailscale/oauthSecret` -- wired to `services.tailscale.authKeyFile`, so a
   freshly installed homelab joins the tailnet without a manual `tailscale up`.
+- `cloudflared/credentials` -- the Cloudflare Tunnel's credentials JSON, as
+  written by `cloudflared tunnel create` (docs/homelab-haos.md). It carries the
+  tunnel ID, so a recreated tunnel only needs the new JSON here and its DNS
+  route re-pointed (`cloudflared tunnel route dns --overwrite-dns`).
 - `influxdb2/{adminPassword,adminToken,homeassistantToken}` -- random values.
   The password and `homeassistantToken` are re-applied on every service start,
   so editing one here and deploying rotates it; `homeassistantToken` is also

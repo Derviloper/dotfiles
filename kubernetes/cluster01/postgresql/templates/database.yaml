@@ -6,7 +6,7 @@ metadata:
   name: {{ $.Release.Name }}-{{ .name }}-database
   namespace: {{ $.Release.Namespace }}
 spec:
-  databaseReclaimPolicy: delete
+  databaseReclaimPolicy: retain
   name: {{ .name }}
   owner: {{ .name }}
   cluster:

@@ -17,16 +17,20 @@ extraEnv:
   # whitelist, and drops in-game `/whitelist add`s on the next restart.
   EXISTING_WHITELIST_FILE: "SYNCHRONIZE"
 # Deliberately NO memory limit, unlike the other apps here. The request is what
-# matters: this is the node's largest consumer, and kubelet evicts pods over
-# their request first, so declaring 4Gi keeps it from ranking alongside the
-# control plane. A limit is omitted because a 4G heap really needs 5-6Gi once
-# metaspace, GC structures, direct buffers and the JIT cache are counted, and a
-# limit below that OOM-kills mid-session rather than throttling. Set one only
-# against a real `free -g` on server01, above minecraftServer.memory + ~1.5Gi.
+# matters: this is the node's largest consumer, and kubelet evicts pods that use
+# more than their request first. A 4G heap really needs 5-6Gi once metaspace, GC
+# structures, direct buffers and the JIT cache are counted, so the request says
+# 5.5Gi -- anything lower leaves it permanently over its request, first in line.
+# A limit is omitted because one below real use OOM-kills mid-session rather
+# than throttling. Set one only against a real `kubectl top pod -n minecraft`,
+# above minecraftServer.memory + ~1.5Gi.
 resources:
   requests:
     cpu: 500m
-    memory: 4Gi
+    memory: 5632Mi
 persistence:
+  # The world. Argo CD must never delete it, even when this app goes.
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
   dataDir:
     enabled: true

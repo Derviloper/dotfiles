@@ -3,7 +3,7 @@ cluster:
 destinations:
   - name: loki
     type: loki
-    url: http://loki-gateway.loki.svc.cluster.local/loki/api/v1/push
+    url: http://loki.loki.svc.cluster.local:3100/loki/api/v1/push
 clusterEvents:
   enabled: true
   collector: alloy-logs
@@ -17,5 +17,14 @@ alloy-logs:
   alloy:
     mounts:
       varlog: true
+    # Pointless on one node, but the chart refuses to render
+    # podLogs.gatherMethod: kubernetesApi on a DaemonSet without it.
     clustering:
       enabled: true
+    # Memory limit, CPU request only -- asterisk/values.yaml explains why.
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        memory: 512Mi

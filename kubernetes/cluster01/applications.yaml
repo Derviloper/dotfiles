@@ -19,7 +19,10 @@ spec:
     namespace: argocd
   syncPolicy:
     automated:
-      prune: true
+      # Pruning an Application cascades through its finalizer to its PVCs. A
+      # deleted or renamed application.yaml therefore leaves the app orphaned
+      # instead; delete it deliberately with `kubectl -n argocd delete application <name>`.
+      prune: false
       selfHeal: true
     syncOptions:
       - CreateNamespace=true

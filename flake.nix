@@ -2,10 +2,10 @@
   description = "NixOS configurations for desktop01, homelab, and server01";
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
 
     home-manager = {
-      url = "github:nix-community/home-manager/release-26.05";
+      url = "github:nix-community/home-manager/release-26.11";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
@@ -97,11 +97,26 @@
           treefmt.package = treefmtEval.config.build.wrapper;
           statix.enable = true;
           deadnix.enable = true;
-          gitleaks = {
+          gitleaks.enable = true;
+          # .gitleaks.toml allowlists hosts/*/secrets, so this is what stops a
+          # decrypted file there from reaching a public repo.
+          sops-encrypted = {
             enable = true;
-            name = "gitleaks";
-            entry = "${pkgs.gitleaks}/bin/gitleaks git --pre-commit --redact --staged";
-            pass_filenames = false;
+            name = "sops-encrypted";
+            files = "^hosts/[^/]+/secrets/";
+            excludes = [ "\\.pub$" ];
+            entry = toString (
+              pkgs.writeShellScript "sops-encrypted" ''
+                rc=0
+                for f in "$@"; do
+                  if ! ${lib.getExe pkgs.sops} filestatus "$f" | ${lib.getExe pkgs.jq} -e .encrypted > /dev/null; then
+                    echo "NOT ENCRYPTED: $f" >&2
+                    rc=1
+                  fi
+                done
+                exit $rc
+              ''
+            );
           };
         };
       };
@@ -171,6 +186,9 @@
             kubectl
             kubernetes-helm
             kubeseal
+            kubeconform
+            yq-go
+            k9s
             just
             nixfmt
             nvd
@@ -229,15 +247,17 @@
                 want=$(nix "''${nixflags[@]}" eval --raw \
                   "${self}#nixosConfigurations.$host.config.disko.devices.disk.main.device")
                 have=$(lsblk -dno PATH,SIZE,TYPE | awk '$3 == "disk"')
+                # disko may name a /dev/disk/by-id link, while lsblk lists kernel names.
+                real=$(readlink -f "$want")
 
-                if ! grep -qE "^''${want}[[:space:]]" <<<"$have"; then
+                if ! grep -qE "^''${real}[[:space:]]" <<<"$have"; then
                   echo "ERROR: $host installs to '$want', which this machine does not have." >&2
                   echo "Disks here:" >&2
                   awk '{ print "  " $0 }' <<<"$have" >&2
                   exit 1
                 fi
 
-                echo "This ERASES $want on this machine and installs $host."
+                echo "This ERASES $want ($real) on this machine and installs $host."
                 read -r -p "Type the hostname to confirm: " confirm
                 if [ "$confirm" != "$host" ]; then
                   echo "aborted" >&2

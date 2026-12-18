@@ -118,6 +118,48 @@ it first. The disk holds the only copy of the history. A replacement needs
 ext4, an `influxdb2/` directory at its root (the bind-mount source), and its
 UUID in `hosts/homelab/default.nix`.
 
+## 6 Public access (Cloudflare Tunnel)
+
+`cloudflared-tunnel-homelab.service` keeps an outbound tunnel to Cloudflare and
+serves <https://ha.derviloper.de> from `http://192.168.178.206:8123`. Nothing
+listens publicly: no router port forward, no firewall rule. TLS ends at
+Cloudflare's edge. This puts Home Assistant's login page on the internet, and its
+own authentication is the only gate, so turn on multi-factor authentication for
+every user.
+
+The tunnel is created once, from desktop01:
+
+```sh
+nix shell nixpkgs#cloudflared
+cloudflared tunnel login                               # browser; pick derviloper.de
+cloudflared tunnel create homelab                      # writes ~/.cloudflared/<tunnel-id>.json
+cloudflared tunnel route dns homelab ha.derviloper.de  # proxied CNAME to the tunnel
+```
+
+Store that JSON as `cloudflared/credentials` in `hosts/homelab/secrets/sops.yaml`
+(docs/secrets.md), deploy, then delete `~/.cloudflared`. Its `cert.pem` can
+create and delete tunnels and DNS records for the whole zone; `tunnel login`
+issues a new one when you next need it.
+
+Home Assistant answers 400 to proxied requests until it trusts the proxy. Add
+this to its `configuration.yaml` (File editor add-on) and restart it:
+
+```yaml
+http:
+  use_x_forwarded_for: true
+  trusted_proxies:
+    - 192.168.178.205 # homelab's br0 address, where cloudflared connects from
+```
+
+Both addresses come from the router's DHCP, so homelab needs a reservation as
+well as the VM. Then set **Settings → System → Network → Home Assistant URL →
+Internet** to `https://ha.derviloper.de` so the companion apps use it away from
+home.
+
+To publish another LAN service, add an `ingress` entry in
+`hosts/homelab/default.nix` and route its hostname the same way:
+`cloudflared tunnel route dns homelab <hostname>`.
+
 ## Maintenance
 
 ```sh

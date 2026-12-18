@@ -1,4 +1,5 @@
 image:
+  repository: derviloper/npm-version-notifier
   tag: 1.0.6
 specs: eslint nuxt oxlint oxlint-tsgolint pinia pixi.js playwright prettier rolldown tailwindcss tsdown typescript vite vitest vue
 cronTime: 0 */30 * * * *
@@ -15,7 +16,6 @@ extraObjects:
   - apiVersion: bitnami.com/v1alpha1
     kind: SealedSecret
     metadata:
-      creationTimestamp: null
       name: npm-version-notifier
       namespace: npm-version-notifier
     spec:
@@ -24,6 +24,5 @@ extraObjects:
         githubToken: AgBOzHXHuAm03FxwKZ2DVaedYPJd/lYaP35aUBBcp0/MZz3a9Ak+gBTmXdh0e0FMe3JXnZ63NZ+Imnkr+IgrtSOCdQ32KTx9fz8I2Nhil9NcFWTTQNx1TT4n2cQX1wwt7VO3SYzLC/HSgzaFdx6lKNn93KYTHv3RVBQOAyOZw/frkaIzFVh8DQ0rI+YAjPGw27SLB+/N6n2RR2aXOPTUPtw4mDUQ5BDbqqRpXvO/F+UibrJj4+zbvw4kEdkZNIiGZpE9cEQbF7+5upm8+ANa9Y8pUlUPbtOatLNsvAEIdx3MWHPh0d0vacubmkiIV6mOJcWq6Tue8yp0eMD9b+XdX4bXJHq3ymr6le9DakDmAbtDfb7AYMypL2yUs9RMyifydZ60/9KVUszKIgScrgTq0Rxe4G2khjo9ib/Cmv0D7mAnH7AoshboPXNFKSYQznz4RRaf/JaJhRNy4xDWidrloJfiyIzGRvS6YYNsEyRtHldQ+TYFqudcElxT16ANY6Ou+o5+hmJGvFvujp5KAyxg8fT6Ec0OgSD/fGpUX5McFpv+zzOvWfJa8jGrqTjQsWK37Nv4U4iWTWfRuIqanRB9q9V/nCUWGEqJSY/B0MNj7ua6ji40BzKvwh95k3JJWh7/Bd9T9Bhu/x00TE4+0xKtSUTJtcTXLo3UnmtBveauHO39y3Q32VnnNI53xSShjBqYju3r+6mXFisPahU/6n8gpmR7thnVk8pj/B5Exj5u+0sZ3WfZNFFldRZMk8VjCwPJdf0WO+WN89ETnIHonn2xqzA8c6wwZIFmaq6PczT7PVbI4uZctKOOlwVeU2gKykw=
       template:
         metadata:
-          creationTimestamp: null
           name: npm-version-notifier
           namespace: npm-version-notifier

@@ -11,6 +11,15 @@ spec:
     - repoURL: https://cloudnative-pg.io/charts/
       chart: cloudnative-pg
       targetRevision: 0.26.0
+      helm:
+        valuesObject:
+          # Memory limit, CPU request only -- asterisk/values.yaml explains why.
+          resources:
+            requests:
+              cpu: 25m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
     - repoURL: https://github.com/Derviloper/dotfiles.git
       targetRevision: HEAD
       path: kubernetes/cluster01/postgresql

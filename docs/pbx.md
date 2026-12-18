@@ -66,7 +66,6 @@ with an `#include`, so no credential is ever templated into the ConfigMap.
 To rotate:
 
 ```sh
-just fetch-cert                                     # if local/ is empty
 LC_ALL=C tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 32   # once per extension
 just seal                                           # paste the Secret below
 ```

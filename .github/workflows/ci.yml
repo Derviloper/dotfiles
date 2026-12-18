@@ -11,14 +11,16 @@ permissions:
   contents: read
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Only a newer push to the same PR supersedes a run. On main, a push would
+  # otherwise cancel the nightly run -- the only one that builds desktop01.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   check:
     name: Lint and evaluate
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: cachix/install-nix-action@v31
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
@@ -26,6 +28,18 @@ jobs:
       # build separately below so this job stays fast.
       - run: nix build --print-build-logs .#checks.x86_64-linux.formatting .#checks.x86_64-linux.pre-commit
       - run: nix flake check --no-build --print-build-logs
+  kubernetes:
+    name: Render and validate kubernetes/
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+      # Argo CD deploys whatever lands on main, so a template that does not render
+      # or a manifest the API server would reject should never get there.
+      - run: nix shell --inputs-from . nixpkgs#kubernetes-helm nixpkgs#yq-go nixpkgs#kubeconform -c ./scripts/check-kubernetes.sh
   build:
     name: Build ${{ matrix.host }}
     runs-on: ubuntu-latest
@@ -34,8 +48,8 @@ jobs:
       matrix:
         host: [homelab, server01]
     steps:
-      - uses: actions/checkout@v5
-      - uses: cachix/install-nix-action@v31
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
@@ -47,12 +61,12 @@ jobs:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - name: Free runner disk space
         run: |
           sudo rm -rf /opt/hostedtoolcache /usr/local/lib/android /usr/share/dotnet
           df -h /
-      - uses: cachix/install-nix-action@v31
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes

@@ -21,7 +21,7 @@ spec:
     spec:
       containers:
         - name: npm-version-notifier
-          image: derviloper/npm-version-notifier:{{ .Values.image.tag }}
+          image: {{ .Values.image.repository }}:{{ .Values.image.tag }}
           imagePullPolicy: IfNotPresent
           env:
             - name: SPECS

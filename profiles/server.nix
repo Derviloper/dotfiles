@@ -3,17 +3,14 @@
   imports = [ ./base.nix ];
 
   services = {
-    journald = {
-      forwardToSyslog = false;
-      rateLimitInterval = "30s";
-      rateLimitBurst = 1000;
-      extraConfig = ''
-        [Journal]
-        Storage=persistent
-        Compress=yes
-        SystemMaxUse=200M
-        SystemKeepFree=50M
-      '';
+    journald.settings.Journal = {
+      Storage = "persistent";
+      Compress = true;
+      SystemMaxUse = "200M";
+      SystemKeepFree = "50M";
+      RateLimitIntervalSec = "30s";
+      RateLimitBurst = 1000;
+      ForwardToSyslog = false;
     };
 
     logrotate.enable = true;

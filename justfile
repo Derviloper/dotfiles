@@ -47,6 +47,10 @@ bootstrap keyfile:
 check:
     nix flake check --print-build-logs
 
+# Render every Argo CD app and validate it against the Kubernetes and CRD schemas.
+check-k8s cluster="cluster01":
+    ./scripts/check-kubernetes.sh {{ cluster }}
+
 # Format every tracked file (nix, yaml, sh, md).
 fmt:
     nix fmt
@@ -74,7 +78,7 @@ deploy host: (dry-deploy host)
     nix run .#deploy -- ".#{{ host }}"
 
 # Install a host from scratch over SSH (erases its disk).
-install host="server01":
+install host:
     ./scripts/install.sh {{ host }}
 
 # Pull a host's kubeconfig into ~/.kube/config.
@@ -86,15 +90,10 @@ kubeconfig host="server01":
 tunnel host="server01":
     ssh -N -L 6443:127.0.0.1:6443 {{ host }}
 
-# Fetch the sealed-secrets public cert into local/ (gitignored). Needed by `seal`.
-fetch-cert host="server01":
-    mkdir -p local/{{ host }}
-    kubeseal --controller-namespace sealed-secrets --controller-name sealed-secrets --fetch-cert > local/{{ host }}/sealed-secrets-certificate.pem
-
-# Seal a Kubernetes Secret for committing. Must match the host `fetch-cert` ran
-# against; the wrong cluster's cert yields a SealedSecret that never decrypts.
-seal host="server01":
-    ./scripts/create-secret.sh {{ host }}
+# Seal a Kubernetes Secret for committing, offline, against the cluster's
+# committed kubernetes/<cluster>/sealed-secrets/cert.pem.
+seal cluster="cluster01":
+    ./scripts/create-secret.sh {{ cluster }}
 
 # Refresh flake inputs.
 update:

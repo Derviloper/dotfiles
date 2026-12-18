@@ -1,8 +1,12 @@
 # No public route to the dashboard: api@internal serves /api/rawdata, the full
 # router and middleware topology, and nothing authenticates in front of it. Do
-# not add one without authentication. Reach the dashboard with:
-#   kubectl -n traefik port-forward deploy/traefik 9000:9000
+# not add one without authentication. This route binds only the `traefik`
+# entrypoint (8080), which the Service does not expose. Reach it with:
+#   kubectl -n traefik port-forward deploy/traefik 9000:8080
 #   open http://127.0.0.1:9000/dashboard/
+ingressRoute:
+  dashboard:
+    enabled: true
 ports:
   web:
     port: 80
@@ -73,7 +77,6 @@ extraObjects:
   - apiVersion: bitnami.com/v1alpha1
     kind: SealedSecret
     metadata:
-      creationTimestamp: null
       name: cloudflare-api-secret
       namespace: traefik
     spec:
@@ -81,7 +84,6 @@ extraObjects:
         api-token: AgAu5IWz6TRsdd54shBWtoBK0Ux78goennAvY68LfUeW27lP3e+UEvURPsf4Eg9QkiLAYiy3h1h1LD/9mJi5zEPYNZLYrsKOiSGdSrfNN9QtdfMC1ZLpMD+ltL4hmVLQb7QpP2vQnakK+TM3g9/smqtp2jCGh0u2tRfFvGWuDsAJJN3e1lupNX5g3knL7c/RYUgFWoTmbLCIomdBwJMF+2x7WO5K/kyBFfJER1MlJKyIn7xNbckewymgP3rZVPIq5FgmWhPCVg1/pKA+uU1GI49S3F51oFXeUoYHxkgngWOWVMHiMgEkwEKPObvjj3xgAywGQl5u3YhiLHvDxcHi52VTNMDihBrZ4fKq2SUAsRF3U9ermoZliesHkzi7wHMqs3Vjni9g5sug6ImAuoc0yhLNVv/4Di4aEuap9L2saCYHAS/SDat5JFLtUYNEWy9kugrm3iHhvsQuiTOvPjs7a2IkgsFoinM4SBXcxBfNl7ZJ8fYnItTt6kAIk7BwwYCjOvy7+L0zAFguAjF+Fi0pt4iuqxS5uIgVvzVdTADNpjno5aH9rPkqcziJcIcPPVn68umT1+kueWDh2cMidRmzaVT7kTtGgRQgLXXHuty3iWFbd6JsP+y2cWzlDx4MPx4bk8Cn/Zdaobppvq8aH5Frlog4f303FRm+gjitZd9JQ5dWXT8ubWvg0ZRCfVkBEAtW9c6vly32LtnuUpPehD9kYEZ8cD2KyMR5McHEXsYOlDVZknXSk17t2kLgRyrVVP5PjwzA2AJbEw==
       template:
         metadata:
-          creationTimestamp: null
           name: cloudflare-api-secret
           namespace: traefik
 providers:
@@ -92,8 +94,16 @@ logs:
     enabled: true
     format: json
     fields:
+      # Never keep Cookie or Authorization: these lines land in Loki, which every
+      # pod can query, and a logged session cookie is a login.
       headers:
-        defaultmode: keep
+        defaultmode: drop
+        names:
+          User-Agent: keep
+          Referer: keep
+          Cf-Connecting-Ip: keep
+          Cf-Ray: keep
+          X-Forwarded-For: keep
 certificatesResolvers:
   letsencrypt:
     acme:
@@ -109,6 +119,16 @@ env:
         key: api-token
 persistence:
   enabled: true
+  # acme.json: losing it means re-issuing every certificate against rate limits.
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
 service:
   spec:
     externalTrafficPolicy: Local
+# Memory limit, CPU request only -- asterisk/values.yaml explains why.
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    memory: 512Mi

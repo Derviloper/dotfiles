@@ -18,7 +18,7 @@ a git push.
 
 ## Access
 
-Neither the API server nor the admin UIs are published. The API server's port
+Neither the API server nor any admin UI is published. The API server's port
 6443 is closed in the firewall, so kubectl goes through an SSH tunnel, and the
 UIs through port-forwards on top of that:
 
@@ -27,19 +27,15 @@ just kubeconfig server01   # once; points at 127.0.0.1:6443
 just tunnel server01       # leave running in another terminal
 
 kubectl -n argocd port-forward svc/argocd-server 8080:80
-kubectl -n traefik port-forward deploy/traefik 9000:9000
-kubectl -n kubernetes-dashboard port-forward svc/kubernetes-dashboard-kong-proxy 8443:443
+kubectl -n kube-prometheus-stack port-forward svc/kube-prometheus-stack-grafana 3000:80
+kubectl -n traefik port-forward deploy/traefik 9000:8080   # /dashboard/
 ```
 
-The Kubernetes Dashboard needs a token. Mint a short-lived one:
+For browsing the cluster, `k9s` is in the devShell. Argo CD's and Grafana's own
+logins are password-only, which is why neither gets a public route.
 
-```sh
-kubectl -n kubernetes-dashboard create token dashboard-admin --duration=1h
-```
-
-There is deliberately no long-lived token Secret: a
-`kubernetes.io/service-account-token` bound to `cluster-admin` never expires and
-cannot be revoked without deleting the ServiceAccount.
+Argo CD has no webhook, so it notices a push by polling the repository, within
+about three minutes.
 
 ## Cloudflare in front
 
@@ -53,6 +49,13 @@ Cloudflare's edge (the `cloudflare-only` middleware in
 - Cloudflare's ranges change rarely, but they do change; refresh the list from
   [cloudflare.com/ips](https://www.cloudflare.com/ips/) when they announce it.
   It is the same list that decides whose `X-Forwarded-For` Traefik trusts.
+
+## Monitoring
+
+kube-prometheus-stack scrapes everything that declares a ServiceMonitor or
+PodMonitor and keeps 15 days on a PVC. Loki keeps 31 days of pod, node and event
+logs. Alerting rules are evaluated, but there is no Alertmanager yet, so nothing
+notifies anyone: firing alerts only show in Grafana under Alerting.
 
 ## n8n
 
@@ -95,8 +98,10 @@ asymmetrically encrypted to the controller, safe to commit. Create one with:
 just seal
 ```
 
-which needs `local/server01/sealed-secrets-certificate.pem` (gitignored -- pull
-it with `just fetch-cert`).
+which seals offline against the controller's public certificate, committed as
+`kubernetes/cluster01/sealed-secrets/cert.pem`. Key renewal is off, so that
+certificate and the backed-up private key stay valid; see
+[secrets.md](secrets.md#the-sealed-secrets-key).
 
 ## Upgrading charts
 
@@ -107,14 +112,62 @@ Two rules learned the hard way:
 - **Never** bump `sealed-secrets` and `traefik` in the same sync. If sealing
   breaks you lose the Cloudflare API token, and ACME goes with it. Renovate
   opens neither PR until you approve it on its Dependency Dashboard issue.
+- `argo-cd` is also installed by NixOS at bootstrap, at the version in its
+  `application.yaml`, so its PR fails the server01 build until the chart hash in
+  `hosts/server01/default.nix` is refreshed (the comment there says how).
+
+`just check-k8s` renders every app the way Argo CD does and validates the result
+against the Kubernetes and CRD schemas; CI runs it on every push.
 
 ## Pausing GitOps
 
-Before any disruptive change to the node:
+Before any disruptive change to the node, stop the application controller:
 
 ```sh
-argocd app set applications --sync-policy none
+kubectl -n argocd scale statefulset argocd-application-controller --replicas=0   # pause
+kubectl -n argocd scale statefulset argocd-application-controller --replicas=1   # resume
 ```
 
-`prune: true` and `selfHeal: true` are on, so Argo CD reconciling against a
-moving target during a migration can delete live workloads.
+Every child app has `prune: true` and `selfHeal: true`, so Argo CD reconciling
+against a moving target during a migration can delete live workloads. Turning off
+auto-sync on the root app alone pauses nothing: each child app keeps its own
+policy, and k3s re-applies `applications.yaml` whenever it restarts.
+
+## Removing an app
+
+The root app does not prune (`kubernetes/cluster01/applications.yaml`): pruning
+an Application cascades through its finalizer to every PVC it owns. Deleting an
+`application.yaml` therefore orphans the app instead of deleting it. Finish the
+job deliberately:
+
+```sh
+kubectl -n argocd delete application <name>
+```
+
+The PVCs of n8n, Minecraft and Traefik, and the CNPG `Cluster`, carry
+`argocd.argoproj.io/sync-options: Prune=false,Delete=false` and survive even
+that; delete them by hand if you really mean it.
+
+## Upgrading k3s
+
+`services.k3s.package` is pinned to one minor in `hosts/server01/default.nix`.
+k3s cannot be downgraded once a newer minor has migrated the datastore, and a
+deploy-rs rollback, or booting an older generation, would do exactly that. So a
+minor bump is its own deploy, done like this:
+
+```sh
+# k3s stopped, so copying the SQLite datastore is consistent.
+ssh server01 'sudo systemctl stop k3s && sudo install -d -m 700 /var/backup/k3s &&
+  sudo cp -a /var/lib/rancher/k3s/server/{db,token,cred} /var/backup/k3s/ &&
+  sudo systemctl start k3s'
+nix run .#deploy -- .#server01 --magic-rollback false --auto-rollback false
+```
+
+If the new version misbehaves, fix forward. Restoring the snapshot together with
+the old package is the last resort, and it loses everything since the snapshot.
+Kubernetes supports one minor per step, so 1.35 to 1.37 is two such deploys.
+
+Any k3s version change, patch releases included, re-runs `helm-install-argocd`
+in kube-system. That job upgrades Argo CD to the bootstrap values, which are
+nearly empty, and restarts its pods. Argo CD then syncs its own app back to git
+within a minute, so the brief reset needs no action.

@@ -1,7 +1,7 @@
 image:
   repository: andrius/asterisk
-  # Asterisk 22 LTS. The _debian-trixie suffix is not semver, so Renovate's
-  # helm-values manager cannot bump it -- do it by hand.
+  # Asterisk 22 LTS. The _debian-trixie suffix is not semver; renovate.json
+  # gives this image a versioning that understands it.
   tag: 22.10.1_debian-trixie
 sip:
   # Not 5060, which is scanned around the clock. This defeats untargeted

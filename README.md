@@ -11,10 +11,10 @@ with [home-manager](https://github.com/nix-community/home-manager), secrets with
 | Host | Role | Notes |
 | --- | --- | --- |
 | `desktop01` | Graphical dev workstation | VMware guest, bspwm + sxhkd + eww, rebuilt in place |
-| `homelab` | Headless KVM host | `br0` bridge, Tailscale, runs the Home Assistant OS VM |
+| `homelab` | Headless KVM host | `br0` bridge, Tailscale, runs the Home Assistant OS VM behind a Cloudflare Tunnel |
 | `server01` | Single-node k3s cluster | Argo CD GitOps, Traefik, monitoring stack |
 
-All three run NixOS 26.05 on `x86_64-linux`.
+All three run NixOS 26.11 on `x86_64-linux`.
 
 ## Layout
 

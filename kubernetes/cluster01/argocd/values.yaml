@@ -1,8 +1,5 @@
-global:
-  domain: argocd.derviloper.de
 configs:
   cm:
-    exec.enabled: true
     # The only login; there is no SSO. argocd-secret is *owned* by the
     # SealedSecret below, so the controller reconciles its data down to exactly
     # the keys it holds and strips the bcrypt hash argocd-server writes at
@@ -13,7 +10,8 @@ configs:
     # now, which is what invalidates sessions issued under the old password.
     admin.enabled: true
   params:
-    # Safe only because Traefik terminates TLS in front of argocd-server.
+    # Plain HTTP on 80, so `kubectl port-forward svc/argocd-server 8080:80` works.
+    # Nothing routes to it from outside; the SSH tunnel is the transport security.
     server.insecure: true
   secret:
     createSecret: false
@@ -21,30 +19,52 @@ extraObjects:
   - apiVersion: bitnami.com/v1alpha1
     kind: SealedSecret
     metadata:
-      creationTimestamp: null
       name: argocd-secret
       namespace: argocd
     spec:
       encryptedData:
         admin.password: AgBoIFR/hD/mHn3nQeDr5LeNYaWm6nAlvmMCLXRTzZ0L7Kc2d2nPmqnyFokNtmYb+rOHIrf8E+9nBh4teksKn73GwHjk2uLXNJ6PZ9KfJSygjxZuxw4tCFe9yIU+8o4bgWUBSgDHxPU700Q1ZCUpJ1XaRotaVbB15VtDHZikc6DmB2cTW4+EF9CSw8mOIEcERW3/N26wI/tTkJqJVHXVgiyPVXf5I+8yPnDzTZBKbaTKAA92jvdmOCt9zDuJvAkavHyWaJeCDYqLYOl32WsChrZlIIudZ3pb2/RywFlpw1BnXEdrb1q96Q815hfmnCHcrDfH03PhAxfU+8NLh92f1vXWzFFoeBmUs1AHgWZa7E+1xfwLi5Sr4tPSkaG+CeFW5bdjtAlLoBA4RDS1pZKFovNgEkMH8JQWp7vM6RJYH4myUY05Hre3MaoV1a9nlP/aRPFRV9kmfUtI/Dmj25/+XSCf/xD7WMG4SkUg7CzAnbLfQvYee0fkVw+dKYOONTPb2etFBNt4/C7+8B8Km4u+xWcccYM6j/7vIhEm2dqhT+gSL3nYskU/Sx/0Ha5BRe5mbkFU8wnaeF5lguwizwwwJP9tuCnPrPatHcPcvCAAcdJ0giIR9+NXn/DHrRJlCOd44eV7zDW+roW+Ncd5m5NOKuR5fQrVBE7nibLnX3RiWirDHdqV3GBJbLvi46BEnt5DcRPgGxRMXyQVDFCIS127TxUMX/bmnLBeg2Jx5uXiYZQBmadVB+8bXJxTNQe72gt3nLgw0/Ty1JOr/vnpG/c=
         admin.passwordMtime: AgAkCwCrsFSU3ZEtITdSQZUClvt/FUs9sxR6pigYf54RFWgZouqiKHKXidtBYycU3co7OAxcjpc5gFGVnYM4yXy939WoKS/sdGJ0j7b4HgJFtpD46gf6fY0bDT7TQJjtBHPdo3gthjIP2qhjrOlqA9aIAaG9cGuvNQy01Mjwaf6MxiXJy/XOodl0TOTU6eV+2bCTk2XQ9rPIve/sqffmcCa9QeFQBD72Z5RQpq+I71DTMBa/pcnU/wUtuqXS9E/QbKngDsSmURvX+EyOeS9kmjgPO7g8LC2quudl2O/YNi9doALClNvOjhphPuinvDU0unb8ZdGqvhPNK224Nl85HDrbYacgxKewkUOck8mYzkccb3jWoNgX7Cy3YqZAjFIW5d8hgDCTRVESvJxUYmnSS7IcYUiShewtNGdbtZOuJssjGTd5NoW0auQQul6YIhcG1Fw0sq6wpMhbwgSyd/B7mkrRObxP38m4awZwEprE0X4J12O2/q38GDUuCL7YSlbbu4VnfAHdpNntWRgKfgwPuxOqvblJKfQ12/cRcAXRc3+6XC9KelGWg2Z6aVW28YEe3AP45jwByeM1ZUMDmiDyLcuuB85vNCwP4BvILSr4uWhguNnetY55jianN+erl58Z8VIVCILDSkFZVPC41hVghIscnAzGZ5bkjgvTMVSEDxB4GemCJ1gz4e0GbUFKWCFkpYy1SvWxkLrIyVAWO57JKeqqb8zoIQ==
-        server.secretkey: AgBdbTbMhgNuLzG07VLpA24S0qbKsLj8IfAUgIjFFVMJnbdq62n+j9epP/amVHN0gf0y1ZHTc2tmvpXElzYo4mGUJFOE6NRDsDS/ZGC0GcJcJdK/VcFQObcxe/Rl61KbpnhSI9HQVZxCoXBqMzhUe5bTt8EP5P65pDs4j46D4xlGK+WiWmvIG0P7UHWfCkhbi2yyyR1nd+vLizQxrdf8dO/zRk2h8s1y0Mwc/ByDjqdv+8t6y1Lv4sEvfZjJuGozCkahAEG+JsqDI1wmV3p/Vsl5KxOTkKRpKJUWi+QI/uZxRNXYzwFvQ520eizgwcjYj7Gt6ca/Y3mhnbWgRfJaZybt4CDUKbdm+kOYEAIqp/MXtkCnkEN8Cs8Z1nhbiaBzNsqY1iwsYu10cmE5K6LbM/d70lsyqAXZT6Heq42pKRxsQhYJl2KA6veQJzKGir2sDDChDcqM1c0UUX1KDOKjeuNNfT1deavEKSN+3S0oOiFjJPD/MEDyL22cxlFd0CqaY4b0MMd3PSgmgYJ3uu3ghIMl3jafwexWmkyUMfTnedRahL6MtbeMH+tygVrl+mYAkJzEfvXVYUKFQPdl/MPbYMITA8GjD52DUXjQHRunFYtsvGRGW8E2HbDnON/VN1CMrWYzUXq6jApUgE8L/ZpXlYKrCm5KG7jAqJn6am1ayCaHuunHynXRbmnOby1rPQK+R7kpVslenOwK6ccQj2kDyG7md+bCGFOfwqLDzbe3lCeShUX4StXzZMuZhQL4PmQzlHJbcDP7ONn3qJ/2aFsvC0A7
-        webhook.github.secret: AgCKOF9OUIDT3G5db2XdGQH+arpJb9ITAEvYVkBl/SFM++ck/U/5ShVmEeeWbwjH4E049vcr7UZ40TgppjTqZGveckmPWi9vCR2zcA54m/5+wZIbBdjF+NT0EShU6Bgjo6YlTylqHJGxirQel0ODkH/jOmdGq7Kovt6OKA9maqpkLFC5+D6V/J+aAjadiiVDw9x43XAIspMirw/mNhFi9FiV8/tJiL0hVvltrvEPfvlHGAxVSoBRslkVqLIvDLX1bUAGY0bs7bjGsZ8qENyMapur2w36YivrWIG8bERTNB81P8zRtN6+QfmOzFhWVvfH9d2wpet2CymIACa03/og/tFTqDujVp3sezBQUJjY5mwKrAXaLbUIXrxVYaYBZXtpAlXHIAJ+iKMYT7TXvbiYKMEW36uKg0BkMA0Qg1lBlR6fS+awKCF1zP4WyZx87ZAGhLxQg1QF9Wv83qVbVgLZVv+HKoNc0DTzUtzBIgY5NjMvZUqK1BTd4dVXxowRWePR9K3ax0cn9D8283l9Duno+h+p4T1PXXpaWM0UsaEfcNI5QWPUSVskycCFOxvWEaKHJ9KWEHA38Q1eJDF44n44o+i4Qq4aV1dlyPfXpuXDGNP+HjVWfQKWHbmQ7rMB3i7GONEjDEnxIdUTf+9NtjBiaDooKk6krM6yfRewv8wRDli8hNyFtOikqRSrVUNyLnJiWnjtPQiEFuqJpbS/05WMxvt2SsW3QybRUXv1sbLvRVBSlNY5KRnee5ZG5vO307d0LbedddCkKgZAJN7gBlvDAhZ4
+        server.secretkey: AgBWR3IoXP36oHtutjboM8zrZhnUjfsFOn0atjLD3kZuMkGUuGqCLbeOrYxNl0O5hEiHCvj90BG8MqORgdPgw0DfyMDmxVJda8jvtg34dk7/iYojNxeHRU3Zg1h8BVLohkUFgBh6dVY890273jtcB6BNWtpBqYJHPtfAWfHv85heuVLa1aMPzhnT0MC4xM8vgH/1//81tDxb7/kPn8HHXSdPBudFnxVG80Fx/SSTJsiTQRTjjN/PdlKGbPbd/Xa3gukFEeA42ACKhA+XqTGIUB53N19PerakBoRMwvi7LWRRmNpZx/k7cNWht75T0mX8z9qApNRE58EZ4I43Z0yJhD4Ayv4D0tQQJVa/DRo2oh/y1hdIIHT1ROYZEPaJAiIqQm51y+fUxip350hzETUGXWaDt6ExY4GunaefuI8jKuenHLYk0VmOwMiK7BvZukIx4UxsY9Tz/q1UQH8a3s0zvXGZ9EYkUXRTaH5u+0lvRbvhENDdag03vYJRKMP4Zk+bN0aVPifDY7GrNhuEDog3ttGDuyZL40XNT1jlW8pqt81F+aHERnzPWbNnASCDQ5BsSznBvFwC4ef7BF+u49XubRQH0a1ZQAvoNcArsCGo6rO+398KEMWxxu5AkX34ZsE2wcM1Vs10sxAIPtr+PnpRv46atvx8GN0UszcZadx65Tw724gk1Tb3IVvbQufNzMZl4Yza8N9xTeBwKuf630vYh5+OJFgQQ7/CVnfcaiCKLZIhHir7ckcGuZ1fs/fcOQ==
       template:
         metadata:
-          creationTimestamp: null
           name: argocd-secret
           namespace: argocd
-  - apiVersion: traefik.io/v1alpha1
-    kind: IngressRoute
-    metadata:
-      name: argocd-route
-      namespace: argocd
-    spec:
-      routes:
-        - kind: Rule
-          match: Host(`argocd.derviloper.de`)
-          priority: 10
-          services:
-            - name: argocd-server
-              port: 80
+# No SSO, no notifications, no ApplicationSets: one less pod each.
+dex:
+  enabled: false
+notifications:
+  enabled: false
+applicationSet:
+  replicas: 0
+# Memory limit, CPU request only -- asterisk/values.yaml explains why. Without a
+# request these were BestEffort, the first pods evicted under memory pressure.
+# Limits are generous on purpose; tune them against `kubectl top pod -A`.
+controller:
+  resources:
+    requests:
+      cpu: 100m
+      memory: 384Mi
+    limits:
+      memory: 1Gi
+repoServer:
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 1Gi
+server:
+  resources:
+    requests:
+      cpu: 25m
+      memory: 96Mi
+    limits:
+      memory: 512Mi
+redis:
+  resources:
+    requests:
+      cpu: 25m
+      memory: 32Mi
+    limits:
+      memory: 256Mi

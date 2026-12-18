@@ -13,6 +13,19 @@ spec:
     repoURL: https://bitnami.github.io/sealed-secrets
     chart: sealed-secrets
     targetRevision: 2.17.4
+    helm:
+      valuesObject:
+        # The default renews the sealing key every 30 days, and each new key would
+        # exist only in the cluster: hosts/server01/secrets/sealed-secrets-key.yaml
+        # and cert.pem beside this file would silently fall behind (docs/secrets.md).
+        keyrenewperiod: "0"
+        # Memory limit, CPU request only -- asterisk/values.yaml explains why.
+        resources:
+          requests:
+            cpu: 10m
+            memory: 32Mi
+          limits:
+            memory: 256Mi
   destination:
     server: "https://kubernetes.default.svc"
     namespace: sealed-secrets
