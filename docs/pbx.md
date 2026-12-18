@@ -18,9 +18,8 @@ holes and the fail2ban jail, which are in `hosts/server01/default.nix` and need
 ## Why it does not look like the other apps
 
 - **`hostNetwork: true`, no Service, no IngressRoute.** RTP needs a contiguous
-  UDP range, and a Kubernetes Service cannot express one -- the `LoadBalancer`
-  approach minecraft uses would mean 100 enumerated ports and a 100-hostPort
-  klipper DaemonSet. It also puts Asterisk on server01's public address
+  UDP range, and a Kubernetes Service cannot express one -- a `LoadBalancer`
+  Service would mean 100 enumerated ports and a 100-hostPort klipper DaemonSet. It also puts Asterisk on server01's public address
   directly, so the server side is not behind NAT.
 - **Nothing addresses server01 by name.** SIP is UDP straight to the origin;
   Cloudflare is not in the path and cannot be. Because Asterisk is not behind

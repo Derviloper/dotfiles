@@ -74,17 +74,10 @@ reachable from outside anyway, so it does not follow the port-forward rule above
 
 ## Ports that are not HTTP
 
-Two apps are not reached through Traefik, and both need a matching hole in
-`networking.firewall` in `hosts/server01/default.nix` -- a NixOS deploy, not a
-git push:
-
-- `minecraft` -- TCP 25565, exposed the ordinary way with a `LoadBalancer`
-  Service served by k3s' klipper. Whitelisted: to let someone in, add their
-  name to `minecraftServer.whitelist` in its `values.yaml` and push. Names added
-  in-game are dropped on the next restart.
-- `asterisk` -- UDP 5160 plus the RTP range 10000-10099, exposed with
-  `hostNetwork: true` because a Service cannot express a port range. See
-  [pbx.md](pbx.md).
+`asterisk` is not reached through Traefik: UDP 5160 plus the RTP range
+10000-10099, exposed with `hostNetwork: true` because a Service cannot express a
+port range ([pbx.md](pbx.md)). It needs a matching hole in `networking.firewall`
+in `hosts/server01/default.nix` -- a NixOS deploy, not a git push.
 
 Forgetting the deploy is the usual reason a new port "doesn't work" while the
 pod looks perfectly healthy.
@@ -144,7 +137,7 @@ job deliberately:
 kubectl -n argocd delete application <name>
 ```
 
-The PVCs of n8n, Minecraft and Traefik, and the CNPG `Cluster`, carry
+The PVCs of n8n and Traefik, and the CNPG `Cluster`, carry
 `argocd.argoproj.io/sync-options: Prune=false,Delete=false` and survive even
 that; delete them by hand if you really mean it.
 

@@ -27,8 +27,8 @@ spec:
         # secret: rotating a password needs a manual `rollout restart`.
         checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
     spec:
-      # RTP needs a contiguous UDP range, which a Service cannot express -- the
-      # LoadBalancer pattern minecraft uses would mean 100 enumerated ports. This
+      # RTP needs a contiguous UDP range, which a Service cannot express -- a
+      # LoadBalancer Service would mean 100 enumerated ports. This
       # also puts Asterisk on the node's public address, so there is no NAT on the
       # server side; hosts/server01/default.nix's firewall is the exposure surface.
       hostNetwork: true

@@ -128,7 +128,6 @@ in
         # Not 6443: the API server is cluster-admin and only ever needed from the
         # admin's machine, so it goes through `just tunnel`. Pods still reach it
         # through the 10.42/10.43 rules below.
-        25565 # Minecraft
       ];
       # The asterisk pod runs with hostNetwork, so this chain is its entire
       # exposure surface. Keep in step with kubernetes/cluster01/asterisk/values.yaml.
