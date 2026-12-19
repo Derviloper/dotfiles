@@ -10,7 +10,7 @@ spec:
   sources:
     - repoURL: https://cloudnative-pg.io/charts/
       chart: cloudnative-pg
-      targetRevision: 0.26.0
+      targetRevision: 0.27.1
       helm:
         valuesObject:
           # Memory limit, CPU request only -- asterisk/values.yaml explains why.
