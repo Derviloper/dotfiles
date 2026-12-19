@@ -175,23 +175,26 @@ Chromium's profile keeps the session, so it survives reboots and Chromium
 restarts. Do not use the `trusted_networks` auth provider for homelab's address
 instead: cloudflared connects from that same address.
 
-After 10 minutes without a touch the panel powers off (DPMS). A touch wakes it,
-and that touch also lands on the dashboard, so keep buttons away from where
-people tap to wake it.
+After 10 minutes without a touch, `kiosk-idle` dims the picture to black and the
+next touch brings it back. That touch also lands on the dashboard, so keep
+buttons away from where people tap to wake it. The backlight stays on: the panel
+powers down its touch controller as soon as the HDMI signal stops, so with DPMS
+nothing could wake it, which is why X runs with DPMS off.
 
 The display shares the session of `admin`, who has passwordless sudo. Anyone at
 the panel with a keyboard gets that browser and nothing else -- there is no
 terminal binding, and the flake gives `admin` no password for a console login --
 but treat physical access to the box as access to the host.
 
-Chromium restarts on its own if it crashes or is killed. Run these on homelab:
+Both units restart on their own if they crash or are killed. Run these on
+homelab:
 
 ```sh
-systemctl --user status kiosk-browser       # as admin
-journalctl --user -u kiosk-browser
-sudo systemctl restart display-manager      # restart the whole session
-DISPLAY=:0 xset q                           # DPMS timeouts
-DISPLAY=:0 xinput list                      # the SiS touch controller
+systemctl --user status kiosk-browser kiosk-idle   # as admin
+journalctl --user -u kiosk-browser -u kiosk-idle
+sudo systemctl restart display-manager             # restart the whole session
+DISPLAY=:0 xset q                                  # DPMS must say Disabled
+DISPLAY=:0 xinput list                             # the SiS touch controller
 ```
 
 ## Maintenance
