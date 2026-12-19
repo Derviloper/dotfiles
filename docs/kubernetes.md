@@ -160,7 +160,11 @@ If the new version misbehaves, fix forward. Restoring the snapshot together with
 the old package is the last resort, and it loses everything since the snapshot.
 Kubernetes supports one minor per step, so skipping a minor takes two such deploys.
 
-Any k3s version change, patch releases included, re-runs `helm-install-argocd`
-in kube-system. That job upgrades Argo CD to the bootstrap values, which are
-nearly empty, and restarts its pods. Argo CD then syncs its own app back to git
-within a minute, so the brief reset needs no action.
+`helm-install-argocd` in kube-system runs again whenever its Job changes: when
+the bootstrap values change, or when a k3s release ships a new klipper-helm
+image, which not every release does. A new bootstrap chart alone does not
+trigger it, because k3s serves it from the same `static/charts/argocd.tgz`. To
+run it on purpose, `kubectl -n kube-system delete job helm-install-argocd`.
+The job upgrades Argo CD to the bootstrap values, which are nearly empty, and
+restarts its pods. Argo CD then syncs its own app back to git within a minute,
+so the brief reset needs no action.

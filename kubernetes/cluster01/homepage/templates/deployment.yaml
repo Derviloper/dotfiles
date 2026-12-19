@@ -28,6 +28,20 @@ spec:
               name: http
               protocol: TCP
           resources:{{ .Values.resources | toYaml | nindent 12 }}
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+          # The server's memory creeps up to the limit, where it stops answering
+          # long before the OOM killer ends it.
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 5
           # Binds 3000, so it needs no capabilities. readOnlyRootFilesystem is off
           # because the server writes a render cache under the app directory, and an
           # emptyDir for it is more moving parts than a static site is worth.
