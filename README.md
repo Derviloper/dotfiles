@@ -100,7 +100,7 @@ A few choices that look wrong at a glance and are not:
 - **`nix.settings.trusted-users` includes `@wheel`.** deploy-rs pushes
   locally-built store paths, which are rejected without it. This is effectively
   root-equivalent -- a deliberate tradeoff for a single-operator fleet.
-- **`services.k3s.package` is pinned** to `k3s_1_35`. nixpkgs moves its default
+- **`services.k3s.package` is pinned** to one k3s minor. nixpkgs moves its default
   k3s with each release, so without the pin an OS upgrade would silently upgrade
   the Kubernetes control plane. Bump it as its own change, one minor at a time --
   k3s does not support downgrades, so the pin can only ever be moved forward.

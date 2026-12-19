@@ -7,7 +7,7 @@ set -euo pipefail
 cluster="${1:-cluster01}"
 cluster_dir="kubernetes/$cluster"
 # Keep in step with services.k3s.package in hosts/server01/default.nix.
-kubernetes_version=1.35.0
+kubernetes_version=1.36.0
 crd_schemas='https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
 
 render_dir=$(mktemp -d)

@@ -158,7 +158,7 @@ nix run .#deploy -- .#server01 --magic-rollback false --auto-rollback false
 
 If the new version misbehaves, fix forward. Restoring the snapshot together with
 the old package is the last resort, and it loses everything since the snapshot.
-Kubernetes supports one minor per step, so 1.35 to 1.37 is two such deploys.
+Kubernetes supports one minor per step, so skipping a minor takes two such deploys.
 
 Any k3s version change, patch releases included, re-runs `helm-install-argocd`
 in kube-system. That job upgrades Argo CD to the bootstrap values, which are

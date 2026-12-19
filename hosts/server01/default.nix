@@ -45,7 +45,7 @@ in
       # Pinned so a nixpkgs bump cannot move the control plane inside an unrelated
       # deploy. Bump as its own change, one minor at a time -- k3s does not
       # support downgrades.
-      package = pkgs.k3s_1_35;
+      package = pkgs.k3s_1_36;
 
       disable = [ "traefik" ];
 
