@@ -85,6 +85,12 @@ kubeseal --controller-namespace sealed-secrets --controller-name sealed-secrets 
   --fetch-cert > kubernetes/cluster01/sealed-secrets/cert.pem
 ```
 
+The other direction does not happen on its own. k3s reads the file only when it
+starts, because it does not notice the target of the symlink NixOS places in its
+manifests directory changing. So a key removed here stays in the cluster until
+you delete it there too: `kubectl -n sealed-secrets delete secret <key>`, then
+`kubectl -n sealed-secrets rollout restart deploy/sealed-secrets`.
+
 ## Rotating a host key
 
 Taking a recipient out of `.sops.yaml` revokes nothing: the repository is

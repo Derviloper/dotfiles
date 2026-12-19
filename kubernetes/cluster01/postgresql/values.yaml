@@ -1,4 +1,7 @@
 cluster:
+  # Pinned: without it, a new cluster gets the operator's default, which moves
+  # to a new PostgreSQL major with operator upgrades.
+  imageName: ghcr.io/cloudnative-pg/postgresql:17.12-standard-trixie
   instances: 1
   storage:
     size: 1Gi
