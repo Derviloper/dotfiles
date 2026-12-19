@@ -164,8 +164,9 @@ To publish another LAN service, add an `ingress` entry in
 
 A 1920×1080 touch panel on HDMI shows Home Assistant full screen
 (`modules/nixos/kiosk.nix`). lightdm logs `admin` straight into a bspwm session
-whose bspwmrc starts `kiosk-browser`, a systemd user unit running Chromium in
-kiosk mode on `local.kiosk.url` (`hosts/homelab/default.nix`). Point that at a
+whose bspwmrc starts two systemd user units: `kiosk-idle` (below) and
+`kiosk-browser`, which runs Chromium in kiosk mode on `local.kiosk.url`
+(`hosts/homelab/default.nix`). Point that at a
 dashboard path to show a dedicated touch dashboard instead of the default one.
 There is no cursor and no keybinding; the USB touch controller needs no setup.
 

@@ -14,9 +14,12 @@
 let
   cfg = config.local.kiosk;
 
-  # The browser is started from here rather than wanted by
-  # graphical-session.target: the xsession wrapper reaches that target before it
-  # launches bspwm, and bspwm does not manage windows that were mapped first.
+  # The units are (re)started from here rather than wanted by
+  # graphical-session.target. The xsession wrapper reaches that target before it
+  # launches bspwm, which does not manage windows mapped before it. And the target
+  # outlives an X session that is killed rather than ended -- a display-manager
+  # restart while admin is logged in over SSH -- so the next session's start of it
+  # is a no-op; restart is what binds the units to this X server.
   bspwmrc = pkgs.writeShellScript "kiosk-bspwmrc" ''
     bspc monitor -d kiosk
     bspc desktop kiosk -l monocle
@@ -26,7 +29,7 @@ let
     bspc config borderless_monocle true
     bspc config gapless_monocle    true
 
-    systemctl --user start kiosk-browser.service
+    systemctl --user restart kiosk-browser.service kiosk-idle.service
   '';
 
   browser = pkgs.writeShellApplication {
@@ -87,6 +90,21 @@ let
       exec xidlehook --timer 600 "kiosk-brightness 0" "kiosk-brightness 1"
     '';
   };
+
+  # Units for Restart= and a journal. Only the bspwmrc above starts them, so an
+  # SSH login never does. Never rate-limited: while X restarts they fail every
+  # couple of seconds, and a unit that gave up would stay down once X is back.
+  sessionUnit = description: exe: {
+    inherit description;
+    partOf = [ "graphical-session.target" ];
+    after = [ "graphical-session.target" ];
+    startLimitIntervalSec = 0;
+    serviceConfig = {
+      ExecStart = lib.getExe exe;
+      Restart = "always";
+      RestartSec = 2;
+    };
+  };
 in
 {
   options.local.kiosk.url = lib.mkOption {
@@ -134,31 +152,8 @@ in
     };
 
     systemd.user.services = {
-      # A unit for Restart= and a journal. Only the bspwmrc above starts it, so an
-      # SSH login never does, and it stops with the X session.
-      kiosk-browser = {
-        description = "Full-screen browser on the kiosk display";
-        partOf = [ "graphical-session.target" ];
-        after = [ "graphical-session.target" ];
-        serviceConfig = {
-          ExecStart = lib.getExe browser;
-          Restart = "always";
-          RestartSec = 2;
-        };
-      };
-
-      # No window, so no race with bspwm: it can hang off the session target.
-      kiosk-idle = {
-        description = "Dim the kiosk display to black when idle";
-        wantedBy = [ "graphical-session.target" ];
-        partOf = [ "graphical-session.target" ];
-        after = [ "graphical-session.target" ];
-        serviceConfig = {
-          ExecStart = lib.getExe idle;
-          Restart = "always";
-          RestartSec = 2;
-        };
-      };
+      kiosk-browser = sessionUnit "Full-screen browser on the kiosk display" browser;
+      kiosk-idle = sessionUnit "Dim the kiosk display to black when idle" idle;
     };
   };
 }
