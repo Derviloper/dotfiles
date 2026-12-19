@@ -55,6 +55,7 @@ spec:
           # A pod's effective request is the larger of its containers' sum and its
           # largest init container, so without this the init phase is best-effort.
           resources:{{ .Values.resources | toYaml | nindent 12 }}
+          securityContext:{{ .Values.securityContext | toYaml | nindent 12 }}
           volumeMounts:
             - name: config
               mountPath: /config
@@ -71,9 +72,7 @@ spec:
               name: sip
               protocol: UDP
           resources:{{ .Values.resources | toYaml | nindent 12 }}
-          # No securityContext on purpose: the entrypoint chowns /var/lib/asterisk
-          # before dropping to the asterisk user, so runAsNonRoot would break
-          # startup rather than harden it. See values.yaml for what does confine it.
+          securityContext:{{ .Values.securityContext | toYaml | nindent 12 }}
           volumeMounts:
             - name: config
               mountPath: /etc/asterisk

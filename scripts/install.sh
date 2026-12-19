@@ -12,13 +12,19 @@ else
   target_host="$server"
 fi
 
+# Until the install is done the target runs another OS (a rescue image, then
+# nixos-anywhere's installer) whose host key is not the committed one that
+# ~/.ssh/config checks this host against. Like nixos-anywhere, accept whatever
+# it presents -- under an alias, so the committed key is never compared.
+install_ssh_opts=(-o "HostKeyAlias=$server-install" -o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no)
+
 # The one mistake here that cannot be undone, and VPS images routinely present
 # /dev/vda where bare metal had /dev/sda. Read the device from the evaluated
 # config, so this cannot disagree with disko.
 want=$(nix eval --raw ".#nixosConfigurations.$server.config.disko.devices.disk.main.device")
-have=$(ssh "$target_host" 'lsblk -dno PATH,SIZE,TYPE' | awk '$3 == "disk"')
+have=$(ssh "${install_ssh_opts[@]}" "$target_host" 'lsblk -dno PATH,SIZE,TYPE' | awk '$3 == "disk"')
 # disko may name a /dev/disk/by-id link, while lsblk lists kernel names.
-real=$(ssh "$target_host" readlink -f "$want")
+real=$(ssh "${install_ssh_opts[@]}" "$target_host" readlink -f "$want")
 
 if ! grep -qE "^${real}[[:space:]]" <<<"$have"; then
   echo "ERROR: $server's disko.nix formats '$want', which the target does not have." >&2
@@ -74,13 +80,5 @@ nix run .#nixos-anywhere -- \
   "./hosts/$server/hardware.nix" \
   "${extra_files_args[@]}" \
   --flake ".#$server" \
+  --ssh-option "HostKeyAlias=$server-install" \
   --target-host "$target_host"
-
-hostname=$(ssh -G "$server" | awk '/^hostname / { print $2 }')
-
-until nc -z "$hostname" 22 2>/dev/null; do
-  sleep 1
-done
-
-ssh-keygen -R "$hostname"
-ssh-keyscan -H "$hostname" >>~/.ssh/known_hosts

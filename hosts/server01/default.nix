@@ -1,7 +1,6 @@
 {
   config,
   lib,
-  modulesPath,
   pkgs,
   username,
   ...
@@ -21,7 +20,6 @@ let
 in
 {
   imports = [
-    (modulesPath + "/installer/scan/not-detected.nix")
     ./disko.nix
     ./hardware.nix
     ../../profiles/server.nix
@@ -83,8 +81,6 @@ in
       };
     };
 
-    ntp.enable = true;
-
     # Bans SIP scanners on the asterisk pod, which writes its security log here
     # through a hostPath. Extends the stock [asterisk] jail (its filter, maxretry
     # 10 in 10m, a ban on TCP and UDP). The filter matches failed auths only, but
@@ -127,7 +123,7 @@ in
         443 # https
         # Not 6443: the API server is cluster-admin and only ever needed from the
         # admin's machine, so it goes through `just tunnel`. Pods still reach it
-        # through the 10.42/10.43 rules below.
+        # through the pod-network rule below.
       ];
       # The asterisk pod runs with hostNetwork, so this chain is its entire
       # exposure surface. Keep in step with kubernetes/cluster01/asterisk/values.yaml.
@@ -144,7 +140,6 @@ in
       pingLimit = "2/second";
       extraInputRules = ''
         ip saddr 10.42.0.0/16 accept
-        ip saddr 10.43.0.0/16 accept
       '';
     };
 

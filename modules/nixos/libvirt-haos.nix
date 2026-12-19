@@ -15,11 +15,6 @@ let
       vendor = "10c4";
       product = "ea60";
     } # SONOFF Dongle Plus MG24
-    {
-      name = "ir";
-      vendor = "0403";
-      product = "6015";
-    } # FTDI FT230X UART (IR)
   ];
 
   # Matches on VID:PID alone (no host <address>), so `virsh attach-device` re-binds
@@ -35,8 +30,8 @@ let
       </hostdev>
     '';
 
-  # Unbind the freshly-probed interface from whatever kernel driver (cp210x,
-  # ftdi_sio) grabbed it, so the host never holds a stale /dev/ttyUSB* for a
+  # Unbind the freshly-probed interface from whatever kernel driver (cp210x)
+  # grabbed it, so the host never holds a stale /dev/ttyUSB* for a
   # device that belongs to the VM.
   driverOff = pkgs.writeShellScript "haos-usb-driver-off" ''
     intf="$1" # e.g. 3-2:1.0
@@ -189,7 +184,6 @@ in
       after = [
         "libvirtd.service"
         "network-online.target"
-        "sops-install-secrets.service"
       ];
       wants = [ "network-online.target" ];
 

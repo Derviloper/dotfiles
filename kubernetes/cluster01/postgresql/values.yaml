@@ -11,23 +11,6 @@ cluster:
       memory: 256Mi
     limits:
       memory: 512Mi
-  enableSuperuserAccess: true
-  superuserSecret:
-    name: postgresql-cluster-superuser
-extraObjects:
-  - apiVersion: bitnami.com/v1alpha1
-    kind: SealedSecret
-    metadata:
-      name: postgresql-cluster-superuser
-      namespace: postgresql
-    spec:
-      encryptedData:
-        password: AgB88vi/CN0XS7IAII/lzuGM4vAK+pY+9IwIp7uCfathLPANPqKGZC83B2UXEkFCauUMIeBcuxPiZdMvRTMpqD92cgLjS5KoufX7xGNcZLWKveRviC2jBS35+1mLZoZu5zki9BoYYvqp/avUg/rnuQB6w+1I//KsIdhzwfw4fc1JpVSvj5VEMT2gHIMSCoU3GPFJl083DXcKH9OUwmmnsDBV5/VSfMphkxIOhNAiEM2Y7lL9Ar7pstkk7FmL+KLldqXAyKB6CaZyjUhTgJ7DGc1Ewpc/1gx6ksRxPAziPzgwGummf2Zrhdc8yZFKlGaTa/cvyIMXqb81BzulLhZZVa4sp95hPDJAx+mhf0co1+rdrROAxRI5q1rM3QSBHQ6S9PpB6XlVI9cIqP5qllcpIUX90MTfNOlhG1H4xA2F74TaI2qpeC7Yqhb7+qBSDerQuJNHpHaHsbhmYxh3HafmJmeKnVisbrVOMtcUsfXh1lCrCBJ+d+csq/T+gN3IrG8SLEKNPtDapXPAIiVxruFnhoAPEbuAX6hvOQN5xPxAAOAX7bIPpbflQQog84zII40hco3n6soF4lh3KDtTy1FYdj+GQHyKJux8Z1NydUZeD12Pqz1rsyaQfBFyjYQ+jYnIU7Z4pqO0cS3KLpWKPKbZ51AnvUa4uRptZ5DqG/e2+6xCDxV66jTLk+DlHIjKZ2iNQXZPbRG6AxHihPg3pUhFm1MY+QUa6ZrDMmOOFFlTlEeIlQ==
-        username: AgAbez2TKADu9ZwS/n588bKUaT659BqoR7Kjs6IW1cozvHtqtbpnriZ40S6QM4216amDPxbwl8lDDnaul4PtR/maedmfVh5jvI8WnMzOMrFDGNcENSWMwz1g9L7/KKWcrYOS5KzFGPVmRoWBKfHzMWydckgd/yaiY3oboIJWJRGeZ9VF6OrDLBzeh8aptmCkvVi43hFAoylXXdVutQ8+HUdrFJBce5lvnL5xbnEdrXG9MhrDDi9PUzMxy4ga1qFoCrpThsfy1BCD5de3qYUKlePcC+3QNYTAamIhZfQRR+iega7It1fwZZHIc5ENoLH1mfHC+vCg1Z7KZVXf6XHEiFXKYZLCqdGTMVjin74KBmhGqD1bf82HXieoMs/8VARrFoXSoCeYWQSPD47x9RqaKLX+NsX1Aw9Pr7fV6ABQz72QpKVNkIq6wjPLBtWo2SUbjhhMPbRmpflvUfTLsGb0M8hIPbzOo6xTQwtmPgAY3lgKJDBDuUgJUBW8huWXw67yyUshHaE11wf3ndFHUH2RcV/ojQ5NKWtKICYvZ8m/M4QDg7W0QNespDeD6KNZuXqrTgPUVNzguiuut+CdO9E9g1htJyNB3ZK0SFkD1kB+7fvBwC4MNWyCESvkDMcypKfo/6NBiZx0U1CQoBHrtmEqw1b/jPPXE3Xjc6QbWOA+DvS/LyDwZvNSkYb9L+UsF0SOEq7fRNYqEUvwsA==
-      template:
-        metadata:
-          name: postgresql-cluster-superuser
-          namespace: postgresql
 databases:
   # Sealed as postgresql-<name>-secret in this namespace -- the name
   # templates/sealedsecret.yaml renders, and a value sealed under any other will

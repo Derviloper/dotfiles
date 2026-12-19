@@ -24,6 +24,8 @@ inputs.nixpkgs.lib.nixosSystem {
     {
       nixpkgs.hostPlatform = system;
       networking.hostName = hostname;
+      # Which commit a host runs: `nixos-version --configuration-revision`.
+      system.configurationRevision = inputs.self.rev or inputs.self.dirtyRev or null;
 
       home-manager = {
         useGlobalPkgs = true;

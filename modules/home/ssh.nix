@@ -13,14 +13,18 @@ in
     includes = [ "config.local" ];
 
     settings = {
+      # HostKeyAlias: checked against the committed host key that
+      # profiles/desktop.nix installs, whatever address HostName resolves to.
       homelab = {
         HostName = "homelab";
+        HostKeyAlias = "homelab";
         User = "admin";
         IdentityFile = identity;
       };
       server01 = {
         # Overridden by ~/.ssh/config.local, which supplies the real address.
         HostName = "server01";
+        HostKeyAlias = "server01";
         User = "admin";
         IdentityFile = identity;
       };

@@ -26,6 +26,14 @@ resources:
     memory: 128Mi
   limits:
     memory: 256Mi
+# For both containers. Still root, not runAsNonRoot: the entrypoint chowns
+# /var/lib/asterisk before dropping to the asterisk user.
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: [NET_RAW]
+  seccompProfile:
+    type: RuntimeDefault
 # Deliberately absent, so adding them later is a decision rather than an oversight:
 #
 # - TLS/SRTP: signalling and audio cross the internet in the clear. Encrypting

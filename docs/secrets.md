@@ -105,11 +105,14 @@ sops rotate -i hosts/server01/secrets/sealed-secrets-key.yaml
 ssh server01 'sudo install -m 600 /dev/stdin /etc/ssh/ssh_host_ed25519_key' < "$XDG_RUNTIME_DIR/hk"
 ssh server01 'sudo install -m 644 /dev/stdin /etc/ssh/ssh_host_ed25519_key.pub' < "$XDG_RUNTIME_DIR/hk.pub"
 ssh server01 'sudo systemctl restart sshd'
-ssh-keygen -R <origin address>           # then reconnect and compare with:
-ssh-keygen -lf hosts/server01/secrets/ssh_host_ed25519_key.pub
+just switch                              # desktop01 now trusts the new committed .pub
 just deploy server01                     # sops-nix now decrypts with the new identity
 rm "$XDG_RUNTIME_DIR"/hk*
 ```
+
+desktop01 trusts exactly the committed `ssh_host_ed25519_key.pub` of each server
+(`programs.ssh.knownHosts` in `profiles/desktop.nix`), so between the sshd
+restart and `just switch` ssh refuses server01 as a changed host.
 
 Deploy promptly after swapping the key: until then, the next activation cannot
 decrypt the sealed-secrets key, although the running cluster is unaffected.

@@ -3,7 +3,8 @@
   services.tailscale = {
     enable = true;
     openFirewall = true;
-    useRoutingFeatures = "both";
+    # A subnet router: forwarding, nothing accepted from other routers.
+    useRoutingFeatures = "server";
 
     # Otherwise joining the tailnet is a manual `tailscale up` -- the one thing
     # between "reinstall from the flake" and a trip to the admin console. An OAuth
