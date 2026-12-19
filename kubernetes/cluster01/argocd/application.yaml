@@ -10,7 +10,7 @@ spec:
   sources:
     - repoURL: https://argoproj.github.io/argo-helm
       chart: argo-cd
-      targetRevision: 8.3.0
+      targetRevision: 10.20.12
       helm:
         valueFiles:
           - $values/kubernetes/cluster01/argocd/values.yaml
@@ -26,6 +26,9 @@ spec:
       selfHeal: true
     syncOptions:
       - CreateNamespace=true
+      # Required since Argo CD 3.3: the ApplicationSet CRD exceeds the size
+      # limit of client-side apply's last-applied annotation.
+      - ServerSideApply=true
     retry:
       limit: 5
       backoff:

@@ -68,7 +68,7 @@ in
           # value in the mismatch error of:
           #   nix build .#nixosConfigurations.server01.config.system.build.toplevel
           version = argocdVersion;
-          hash = "sha256-pIfbHJ4vafOPttJ/4ZupkObWQHl77KeOhFszkc4jkaQ=";
+          hash = "sha256-+X2zrOdw9eE3oh/g+qpLW4SSdpkcQGLB6IrOi2wUfSI=";
           targetNamespace = "argocd";
           createNamespace = true;
           values.configs.secret.annotations."sealedsecrets.bitnami.com/managed" = "true";
