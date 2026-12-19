@@ -72,6 +72,9 @@ in
           targetNamespace = "argocd";
           createNamespace = true;
           values.configs.secret.annotations."sealedsecrets.bitnami.com/managed" = "true";
+          # Argo CD creates whatever a new chart version adds, without Helm's
+          # ownership metadata, and Helm refuses to upgrade over such objects.
+          extraFieldDefinitions.spec.takeOwnership = true;
         };
       };
 
