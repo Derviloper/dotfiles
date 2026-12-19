@@ -27,6 +27,11 @@ spec:
             - containerPort: 3000
               name: http
               protocol: TCP
+          # Nitro's cluster preset otherwise forks one worker per host core, and
+          # eight of them do not fit in the memory limit.
+          env:
+            - name: NITRO_CLUSTER_WORKERS
+              value: "2"
           resources:{{ .Values.resources | toYaml | nindent 12 }}
           readinessProbe:
             httpGet:
@@ -34,8 +39,6 @@ spec:
               port: http
             periodSeconds: 10
             timeoutSeconds: 5
-          # The server's memory creeps up to the limit, where it stops answering
-          # long before the OOM killer ends it.
           livenessProbe:
             httpGet:
               path: /
