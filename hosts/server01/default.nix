@@ -71,7 +71,14 @@ in
           hash = "sha256-+X2zrOdw9eE3oh/g+qpLW4SSdpkcQGLB6IrOi2wUfSI=";
           targetNamespace = "argocd";
           createNamespace = true;
-          values.configs.secret.annotations."sealedsecrets.bitnami.com/managed" = "true";
+          values = {
+            configs.secret.annotations."sealedsecrets.bitnami.com/managed" = "true";
+            # Whatever kubernetes/cluster01/argocd/values.yaml disables, disable here
+            # too: Argo CD tracks its resources by annotation and never removes what
+            # this release creates.
+            dex.enabled = false;
+            notifications.enabled = false;
+          };
           # Argo CD creates whatever a new chart version adds, without Helm's
           # ownership metadata, and Helm refuses to upgrade over such objects.
           extraFieldDefinitions.spec.takeOwnership = true;
