@@ -160,6 +160,40 @@ To publish another LAN service, add an `ingress` entry in
 `hosts/homelab/default.nix` and route its hostname the same way:
 `cloudflared tunnel route dns homelab <hostname>`.
 
+## 7 Touch display
+
+A 1920×1080 touch panel on HDMI shows Home Assistant full screen
+(`modules/nixos/kiosk.nix`). lightdm logs `admin` straight into a bspwm session
+whose bspwmrc starts `kiosk-browser`, a systemd user unit running Chromium in
+kiosk mode on `local.kiosk.url` (`hosts/homelab/default.nix`). Point that at a
+dashboard path to show a dedicated touch dashboard instead of the default one.
+There is no cursor and no keybinding; the USB touch controller needs no setup.
+
+Home Assistant needs a login once. Create a non-admin user for the display in
+Home Assistant, plug a USB keyboard into homelab and log in on the screen.
+Chromium's profile keeps the session, so it survives reboots and Chromium
+restarts. Do not use the `trusted_networks` auth provider for homelab's address
+instead: cloudflared connects from that same address.
+
+After 10 minutes without a touch the panel powers off (DPMS). A touch wakes it,
+and that touch also lands on the dashboard, so keep buttons away from where
+people tap to wake it.
+
+The display shares the session of `admin`, who has passwordless sudo. Anyone at
+the panel with a keyboard gets that browser and nothing else -- there is no
+terminal binding, and the flake gives `admin` no password for a console login --
+but treat physical access to the box as access to the host.
+
+Chromium restarts on its own if it crashes or is killed. Run these on homelab:
+
+```sh
+systemctl --user status kiosk-browser       # as admin
+journalctl --user -u kiosk-browser
+sudo systemctl restart display-manager      # restart the whole session
+DISPLAY=:0 xset q                           # DPMS timeouts
+DISPLAY=:0 xinput list                      # the SiS touch controller
+```
+
 ## Maintenance
 
 ```sh

@@ -13,15 +13,21 @@ let
     owner = "influxdb2";
     restartUnits = [ "influxdb2.service" ];
   };
+
+  haUrl = "http://192.168.178.206:8123"; # the HAOS VM's DHCP reservation
 in
 {
   imports = [
     ./disko.nix
     ./hardware.nix
     ../../profiles/server.nix
+    ../../modules/nixos/kiosk.nix
     ../../modules/nixos/libvirt-haos.nix
     ../../modules/nixos/tailscale.nix
   ];
+
+  # The touch display on HDMI (docs/homelab-haos.md).
+  local.kiosk.url = haUrl;
 
   sops = {
     defaultSopsFile = ./secrets/sops.yaml;
@@ -42,8 +48,8 @@ in
 
   # External 4 TB USB HDD for bulky state. Deliberately not in disko.nix, which
   # would wipe it on `just install`. nofail on every mount from it: a missing disk
-  # must not drop this headless box -- and the HAOS VM with it -- into emergency
-  # mode.
+  # must not drop this keyboardless box -- and the HAOS VM with it -- into
+  # emergency mode.
   fileSystems = {
     "/mnt/hdd" = {
       device = "/dev/disk/by-uuid/7d9d8d81-8ad9-4eaa-8744-553069aabed0";
@@ -129,7 +135,7 @@ in
       enable = true;
       tunnels.homelab = {
         credentialsFile = config.sops.secrets."cloudflared/credentials".path;
-        ingress."ha.derviloper.de" = "http://192.168.178.206:8123"; # the HAOS VM's DHCP reservation
+        ingress."ha.derviloper.de" = haUrl;
         default = "http_status:404";
       };
     };

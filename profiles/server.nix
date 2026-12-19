@@ -1,4 +1,4 @@
-# Headless hosts. Adds log hygiene and drops desktop-oriented defaults.
+# Servers. Adds log hygiene and drops desktop-oriented defaults.
 {
   imports = [ ./base.nix ];
 

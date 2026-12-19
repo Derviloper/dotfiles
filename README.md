@@ -11,7 +11,7 @@ with [home-manager](https://github.com/nix-community/home-manager), secrets with
 | Host | Role | Notes |
 | --- | --- | --- |
 | `desktop01` | Graphical dev workstation | VMware guest, bspwm + sxhkd + eww, rebuilt in place |
-| `homelab` | Headless KVM host | `br0` bridge, Tailscale, runs the Home Assistant OS VM behind a Cloudflare Tunnel |
+| `homelab` | KVM host with a touch display | `br0` bridge, Tailscale, runs the Home Assistant OS VM behind a Cloudflare Tunnel and shows its dashboard in a bspwm kiosk |
 | `server01` | Single-node k3s cluster | Argo CD GitOps, Traefik, monitoring stack |
 
 All three run NixOS 26.11 on `x86_64-linux`.
