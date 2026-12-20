@@ -1,6 +1,7 @@
 # A touch display on a server: lightdm logs straight into a bspwm session with a
 # Chromium for each of `local.kiosk.pages`, one per desktop, each filling the
-# screen above a tab bar that switches between them.
+# screen above a tab bar that switches between them and opens an on-screen
+# keyboard.
 #
 # Kept apart from modules/nixos/desktop/xserver.nix: that one enables
 # gnome-keyring, whose login keyring an autologin session never unlocks, so
@@ -108,6 +109,45 @@ let
     '';
   };
 
+  barHeight = 48;
+
+  # Five rows of 76px: large enough to hit with a finger, small enough to leave
+  # the page usable above it.
+  keyboardHeight = 380;
+
+  # svkbd's German layout, which needs the `de` keymap set below. Without Ctrl,
+  # Win, Alt and Menu: with them, anyone at the panel could close a page
+  # (Ctrl+W), open a window nobody can close (Ctrl+N) or clear the logins
+  # (Ctrl+Shift+Del). AltGr stays, for the @ of an email address.
+  svkbd = (pkgs.svkbd.override { layout = "de"; }).overrideAttrs (old: {
+    postPatch = (old.postPatch or "") + ''
+      sed -i -E '/XK_(Control_[LR]|Super_L|Alt_L|Menu)\b/d; s/(XK_space, )5/\110/' layout.de.h
+    '';
+  });
+
+  # bspwm keeps the bar's strut in the monitor's padding, so the keyboard adds
+  # its height to that and takes it off again, rather than setting a value.
+  padding = pkgs.writeShellApplication {
+    name = "kiosk-padding";
+    runtimeInputs = [ pkgs.bspwm ];
+    text = ''
+      bspc config -m focused bottom_padding \
+        $(($(bspc config -m focused bottom_padding) + $1))
+    '';
+  };
+
+  # --no-block, as in kiosk-tab.
+  keyboardToggle = pkgs.writeShellApplication {
+    name = "kiosk-keyboard-toggle";
+    text = ''
+      if systemctl --user is-active --quiet kiosk-keyboard.service; then
+        systemctl --user stop --no-block kiosk-keyboard.service
+      else
+        systemctl --user start --no-block kiosk-keyboard.service
+      fi
+    '';
+  };
+
   # The strut is what keeps the tiled browsers above the bar, as on desktop01
   # (modules/home/eww).
   barConfig = pkgs.linkFarm "kiosk-bar" {
@@ -122,27 +162,31 @@ let
         :geometry (geometry :x "0%"
                             :y "0%"
                             :width "100%"
-                            :height "48px"
+                            :height "${toString barHeight}px"
                             :anchor "bottom center")
-        :reserve (struts :side "bottom" :distance "48px")
-        (box :class "tabs" :orientation "h" :space-evenly true :spacing 0
-          ${
-            lib.concatMapStrings (page: ''
-              (button :class "tab ''${desktop == '${page.name}' ? 'active' : 'idle'}"
-                      :onclick "${lib.getExe tab} ${page.name}"
-                ${builtins.toJSON page.label})
-            '') cfg.pages
-          }))
+        :reserve (struts :side "bottom" :distance "${toString barHeight}px")
+        (box :orientation "h" :space-evenly false :spacing 0
+          (box :class "tabs" :orientation "h" :space-evenly true :hexpand true :spacing 0
+            ${
+              lib.concatMapStrings (page: ''
+                (button :class "tab ''${desktop == '${page.name}' ? 'active' : 'idle'}"
+                        :onclick "${lib.getExe tab} ${page.name}"
+                  ${builtins.toJSON page.label})
+              '') cfg.pages
+            })
+          (button :class "keyboard" :width 160
+                  :onclick "${lib.getExe keyboardToggle}"
+            "⌨")))
     '';
 
     "eww.scss" = pkgs.writeText "eww.scss" ''
       * {
         all: unset;
-        font-size: 20px;
       }
 
       window {
         background-color: #000000;
+        font-size: 20px;
       }
 
       .tab {
@@ -154,6 +198,11 @@ let
         color: #ffffff;
         font-weight: bold;
         border-top-color: #03a9f4;
+      }
+
+      .keyboard {
+        color: #ffffff;
+        font-size: 44px;
       }
     '';
   };
@@ -259,11 +308,10 @@ in
       xserver = {
         enable = true;
         videoDrivers = [ "modesetting" ];
-        # As on desktop01, for the keyboard plugged in to log in once.
-        xkb = {
-          layout = "de";
-          variant = "us";
-        };
+        # German, as svkbd's layout assumes: it presses the key a character is on,
+        # without AltGr, so with umlauts on AltGr (de+us, as on desktop01) its ü
+        # would type u. A plugged-in keyboard types German too.
+        xkb.layout = "de";
 
         displayManager.xserverArgs = [
           # Touch only, and every touch warps the pointer to where it lands.
@@ -304,6 +352,23 @@ in
       // {
         kiosk-bar = sessionUnit "Tab bar of the kiosk display" bar;
         kiosk-idle = sessionUnit "Dim the kiosk display to black when idle" idle;
+
+        # Shown and hidden by the bar's ⌨, just above it; the pages shrink to make
+        # room. ExecStopPost runs however svkbd ends, so the padding always comes
+        # off again. Not restarted: a keyboard nobody asked for would only be in
+        # the way.
+        kiosk-keyboard = {
+          description = "On-screen keyboard of the kiosk display";
+          partOf = [ "graphical-session.target" ];
+          after = [ "graphical-session.target" ];
+          serviceConfig = {
+            ExecStartPre = "${lib.getExe padding} ${toString keyboardHeight}";
+            # -d: a dock, which bspwm neither tiles nor focuses. -O: no long-press
+            # overlays, which the German layout does not use.
+            ExecStart = "${lib.getExe svkbd} -d -O -g x${toString keyboardHeight}+0-${toString barHeight}";
+            ExecStopPost = "${lib.getExe padding} -${toString keyboardHeight}";
+          };
+        };
       };
   };
 }

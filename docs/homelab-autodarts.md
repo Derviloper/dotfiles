@@ -44,8 +44,9 @@ On that screen:
 1. Leave **Run as a service** unticked. It would set up a user unit for
    `autodarts`, which never logs in; `autodarts.service` is the service.
 
-Then log in to play.autodarts.io on the display's Darts tab once, with a USB
-keyboard (homelab-haos.md, section 7), and select this board.
+Then log in to play.autodarts.io on the display's Darts tab once, with the
+on-screen keyboard behind ⌨ on the tab bar (homelab-haos.md, section 7), and
+select this board.
 
 ## 3 Board Manager
 

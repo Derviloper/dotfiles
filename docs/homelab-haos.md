@@ -174,11 +174,21 @@ controller needs no setup.
 Tapping the other tab switches to it instantly, since both pages keep running.
 Tapping the tab already shown reloads its page by restarting that browser. That
 is the way back from a page that got stuck, say on a tab a link opened, which
-nobody could close without a keyboard.
+nobody could close from the screen.
+
+The ⌨ button at the right end of the bar opens a German on-screen keyboard
+(svkbd, in the `kiosk-keyboard` unit) above the bar, for player names, logins
+and the like; the pages shrink to make room, and tapping ⌨ again hides it. It
+has no Ctrl, Alt, Win or Menu keys, so it cannot reach Chromium's shortcuts,
+which could open a window nobody can close or clear the logins. X uses the
+German layout, because
+svkbd types a character by pressing the key it is on, which would type _u_ for
+_ü_ in a layout that has umlauts on AltGr. A USB keyboard plugged into homelab
+types German too. The keyboard is hidden again after the session restarts.
 
 Each page needs a login once. Its Chromium profile
 (`~/.config/chromium-kiosk-<page>`) keeps the session, so it survives reboots
-and restarts. Plug a USB keyboard into homelab and log in on the screen:
+and restarts. Log in on the screen with the on-screen keyboard:
 
 - **Home Assistant:** with a non-admin user created for the display. Do not use
   the `trusted_networks` auth provider for homelab's address instead:
@@ -197,12 +207,12 @@ disconnected when it started, so a panel switched on after homelab booted would
 otherwise stay black.
 
 The display shares the session of `admin`, who has passwordless sudo. Anyone at
-the panel with a keyboard gets those browsers and nothing else -- there is no
-terminal binding, and the flake gives `admin` no password for a console login --
-but treat physical access to the box as access to the host.
+the panel gets those browsers and nothing else, even with a USB keyboard --
+there is no terminal binding, and the flake gives `admin` no password for a
+console login -- but treat physical access to the box as access to the host.
 
-The units restart on their own if they crash or are killed. Run these on
-homelab:
+The units other than `kiosk-keyboard` restart on their own if they crash or are
+killed. Run these on homelab:
 
 ```sh
 systemctl --user status 'kiosk-*'                  # as admin
