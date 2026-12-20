@@ -49,7 +49,7 @@ ip neigh show dev br0                            # or check the router's DHCP le
 
 Create a DHCP reservation for that MAC in the router so the address is stable, and
 use Home Assistant's own backup system with an off-machine copy — the qcow2 on the
-same box is not disaster recovery.
+same box is not disaster recovery (section 8).
 
 ## 3 USB radios (Zigbee / Z-Wave / Bluetooth)
 
@@ -113,8 +113,8 @@ are YAML-only (`influxdb:` in `configuration.yaml`).
 It used to live on the external USB HDD. In December 2026 that drive's USB link
 wedged: ext4 went read-only and InfluxDB stopped recording, while the unit kept
 reporting `active`, and the drive answered nothing -- not even SMART -- until it
-was unplugged. SMART was clean afterwards. `/var/lib/influxdb2` is still the only
-copy of the history.
+was unplugged. SMART was clean afterwards. It is backed up nightly to that HDD
+(section 8).
 
 ## 6 Public access (Cloudflare Tunnel)
 
@@ -195,6 +195,42 @@ sudo systemctl restart display-manager             # restart the whole session
 DISPLAY=:0 xset q                                  # DPMS must say Disabled
 DISPLAY=:0 xinput list                             # the SiS touch controller
 ```
+
+## 8 Backups
+
+Only two things on homelab cannot be rebuilt from this repo, and both are backed
+up to the HDD under `/mnt/hdd/backups`. Everything else -- the OS, every secret,
+the VM's definition -- comes back from the flake: `haos-provision` creates an
+empty HAOS VM, and a Home Assistant backup is restored into it.
+
+**Home Assistant** writes its own backups to an NFS share on homelab, which only
+the VM's address can mount. Set it up once in Home Assistant:
+
+1. **Settings → System → Storage → Add network storage**: name `homelab`, usage
+   Backup, server `192.168.178.205`, protocol NFS, remote share path
+   `/mnt/hdd/backups/homeassistant`.
+1. **Settings → System → Backups**: automatic backups daily, with `homelab` among
+   the locations, and as many kept as you like (the disk has terabytes free).
+1. Download the emergency kit with the backup encryption key, and keep it
+   somewhere other than homelab. Without it the backups cannot be restored.
+
+**InfluxDB**: `influxdb2-backup.timer` takes a full backup at 03:30 into
+`/mnt/hdd/backups/influxdb2/<timestamp>` and keeps the newest 30. To restore,
+start a fresh, provisioned InfluxDB and run, on homelab:
+
+```sh
+INFLUX_TOKEN=$(sudo cat /run/secrets/influxdb2/adminToken) \
+  nix shell nixpkgs#influxdb2-cli -c influx restore --full /mnt/hdd/backups/influxdb2/<timestamp>
+```
+
+`--full` replaces all metadata, tokens included, with the backed-up ones, which
+are the same tokens sops provisions.
+
+With the HDD missing, both fail visibly rather than writing to the SSD:
+`influxdb2-backup` and `nfs-server` show up in `systemctl --failed`, and Home
+Assistant raises a repair issue for its storage. All of this is on the same box,
+so it covers a dead SSD or a mistake, not losing homelab itself. There is no
+off-machine copy yet.
 
 ## Maintenance
 

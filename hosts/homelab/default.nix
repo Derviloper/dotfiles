@@ -14,7 +14,13 @@ let
     restartUnits = [ "influxdb2.service" ];
   };
 
-  haUrl = "http://192.168.178.206:8123"; # the HAOS VM's DHCP reservation
+  haIp = "192.168.178.206"; # the HAOS VM's DHCP reservation
+  haUrl = "http://${haIp}:8123";
+
+  # On the HDD. Every unit that writes here has RequiresMountsFor= on it, so with
+  # the disk missing it fails instead of filling the SSD under the mount point.
+  backupDir = "/mnt/hdd/backups";
+  haBackupDir = "${backupDir}/homeassistant";
 in
 {
   imports = [
@@ -48,8 +54,9 @@ in
 
   # External 4 TB USB HDD. Deliberately not in disko.nix, which would wipe it on
   # `just install`. nofail: a missing disk must not drop this keyboardless box --
-  # and the HAOS VM with it -- into emergency mode. Keep service state off it: its
-  # USB link has wedged before and left it read-only (docs/homelab-haos.md).
+  # and the HAOS VM with it -- into emergency mode. It holds backups, never live
+  # service state: its USB link has wedged before and left it read-only
+  # (docs/homelab-haos.md).
   fileSystems = {
     "/mnt/hdd" = {
       device = "/dev/disk/by-uuid/7d9d8d81-8ad9-4eaa-8744-553069aabed0";
@@ -76,6 +83,7 @@ in
     firewall.interfaces.br0.allowedTCPPorts = [
       config.services.glances.port
       8086 # influxdb2's default http-bind-address
+      2049 # NFSv4, Home Assistant's backup share
     ];
   };
 
@@ -117,6 +125,20 @@ in
       };
     };
 
+    # Network storage for Home Assistant's own backups (docs/homelab-haos.md).
+    # NFSv4 only, so 2049 is the one port needed. Only the VM may mount it, and
+    # every write lands as ha-backup rather than root. An address is enough of a
+    # gate because HA encrypts its backups.
+    nfs = {
+      server = {
+        enable = true;
+        exports = ''
+          ${haBackupDir} ${haIp}(rw,all_squash,anonuid=${toString config.users.users.ha-backup.uid},anongid=${toString config.users.groups.ha-backup.gid})
+        '';
+      };
+      settings.nfsd.vers3 = false;
+    };
+
     # Home Assistant from the internet over an outbound-only tunnel, so nothing is
     # opened on the router or here (docs/homelab-haos.md). Named rather than keyed
     # by tunnel ID: cloudflared reads the ID from the credentials file.
@@ -141,13 +163,69 @@ in
     };
   };
 
-  # The authorized key comes from profiles/base.nix.
-  users.users.${username} = {
-    isNormalUser = true;
-    extraGroups = [
-      "wheel"
-      "libvirtd"
-    ];
+  systemd = {
+    services = {
+      # Nightly full backup of InfluxDB, the newest 30 kept; restore with
+      # `influx restore --full` (docs/homelab-haos.md). The admin token is the
+      # operator token that `influx backup` needs.
+      influxdb2-backup = {
+        description = "Back up InfluxDB to the HDD";
+        startAt = "*-*-* 03:30:00";
+        unitConfig.RequiresMountsFor = [ backupDir ];
+        path = [ pkgs.influxdb2-cli ];
+        serviceConfig.Type = "oneshot";
+        script = ''
+          dir=${backupDir}/influxdb2
+          install -d -m 0700 "$dir"
+
+          # A backup gets its dated name only once complete.
+          rm -rf "$dir/.partial"
+          INFLUX_TOKEN=$(< ${config.sops.secrets."influxdb2/adminToken".path}) \
+            influx backup --host http://127.0.0.1:8086 "$dir/.partial"
+          mv "$dir/.partial" "$dir/$(date +%Y-%m-%dT%H%M%S)"
+
+          find "$dir" -mindepth 1 -maxdepth 1 -name '20*' | sort | head -n -30 | xargs -r rm -rf
+        '';
+      };
+
+      # The share's directory, created only on the mounted HDD. nfs-server
+      # requires it, so without the disk there is no share rather than one on the
+      # SSD; it runs before nfs-server's exportfs, which skips missing paths.
+      ha-backup-share = {
+        description = "Create Home Assistant's backup share on the HDD";
+        requiredBy = [ "nfs-server.service" ];
+        before = [ "nfs-server.service" ];
+        unitConfig.RequiresMountsFor = [ backupDir ];
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+        };
+        script = "install -d -m 0700 -o ha-backup -g ha-backup ${haBackupDir}";
+      };
+    };
+
+    # A night with homelab off still gets its backup at the next boot.
+    timers.influxdb2-backup.timerConfig.Persistent = true;
+  };
+
+  users = {
+    # The authorized key comes from profiles/base.nix.
+    users.${username} = {
+      isNormalUser = true;
+      extraGroups = [
+        "wheel"
+        "libvirtd"
+      ];
+    };
+
+    # Owns everything written to Home Assistant's backup share. Fixed ids: the
+    # NFS export names them.
+    users.ha-backup = {
+      isSystemUser = true;
+      group = "ha-backup";
+      uid = 900;
+    };
+    groups.ha-backup.gid = 900;
   };
 
   system.stateVersion = "26.05";
