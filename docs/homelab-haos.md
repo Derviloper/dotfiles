@@ -89,10 +89,9 @@ host's IP), port `61208`, no username/password, SSL off.
 ## 5 Long-term history (InfluxDB)
 
 The host runs InfluxDB 2 on port 8086, reachable from the LAN only. Its state
-lives on the external USB HDD (`/mnt/hdd/influxdb2`, bind-mounted onto
-`/var/lib/influxdb2`). The org `homelab`, the bucket `homeassistant` (unlimited
-retention) and a write-only token for Home Assistant are provisioned from sops,
-so nothing is clicked together on the InfluxDB side.
+lives in `/var/lib/influxdb2` on the internal SSD. The org `homelab`, the bucket
+`homeassistant` (unlimited retention) and a write-only token for Home Assistant
+are provisioned from sops, so nothing is clicked together on the InfluxDB side.
 
 1. Print the token, and the admin password for the web UI (user `admin`):
 
@@ -111,12 +110,11 @@ so nothing is clicked together on the InfluxDB side.
 By default every entity's state changes are written. Include/exclude filters
 are YAML-only (`influxdb:` in `configuration.yaml`).
 
-If the disk is missing at boot, `influxdb2.service` refuses to start instead of
-initialising an empty database on the SSD; the rest of the host, HAOS included,
-boots normally. Reconnect it and `sudo systemctl start influxdb2`, which mounts
-it first. The disk holds the only copy of the history. A replacement needs
-ext4, an `influxdb2/` directory at its root (the bind-mount source), and its
-UUID in `hosts/homelab/default.nix`.
+It used to live on the external USB HDD. In December 2026 that drive's USB link
+wedged: ext4 went read-only and InfluxDB stopped recording, while the unit kept
+reporting `active`, and the drive answered nothing -- not even SMART -- until it
+was unplugged. SMART was clean afterwards. `/var/lib/influxdb2` is still the only
+copy of the history.
 
 ## 6 Public access (Cloudflare Tunnel)
 

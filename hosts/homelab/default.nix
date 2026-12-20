@@ -46,10 +46,10 @@ in
     efi.canTouchEfiVariables = true;
   };
 
-  # External 4 TB USB HDD for bulky state. Deliberately not in disko.nix, which
-  # would wipe it on `just install`. nofail on every mount from it: a missing disk
-  # must not drop this keyboardless box -- and the HAOS VM with it -- into
-  # emergency mode.
+  # External 4 TB USB HDD. Deliberately not in disko.nix, which would wipe it on
+  # `just install`. nofail: a missing disk must not drop this keyboardless box --
+  # and the HAOS VM with it -- into emergency mode. Keep service state off it: its
+  # USB link has wedged before and left it read-only (docs/homelab-haos.md).
   fileSystems = {
     "/mnt/hdd" = {
       device = "/dev/disk/by-uuid/7d9d8d81-8ad9-4eaa-8744-553069aabed0";
@@ -58,18 +58,6 @@ in
         "nofail"
         "noatime"
       ];
-    };
-
-    # InfluxDB's state directory: a subdirectory bound into place rather than the
-    # whole disk mounted there, so the rest of the disk stays usable.
-    "/var/lib/influxdb2" = {
-      device = "/mnt/hdd/influxdb2";
-      fsType = "none";
-      options = [
-        "bind"
-        "nofail"
-      ];
-      depends = [ "/mnt/hdd" ];
     };
   };
 
@@ -106,9 +94,10 @@ in
       ];
     };
 
-    # Long-term history for Home Assistant (docs/homelab-haos.md), stored on the
-    # HDD above. The org, bucket and HA's write token are provisioned from sops,
-    # so a reinstall needs no clicking through the UI and HA's token keeps working.
+    # Long-term history for Home Assistant (docs/homelab-haos.md), on the internal
+    # SSD: on the USB HDD above it went read-only once the drive's link wedged.
+    # The org, bucket and HA's write token are provisioned from sops, so a
+    # reinstall needs no clicking through the UI and HA's token keeps working.
     influxdb2 = {
       enable = true;
       settings.reporting-disabled = true;
@@ -151,11 +140,6 @@ in
       };
     };
   };
-
-  # With the disk absent, influxd must fail rather than initialise a fresh, empty
-  # database on the SSD underneath the mount point. StateDirectory= implies this
-  # today; spelled out so it does not hinge on the module keeping it.
-  systemd.services.influxdb2.unitConfig.RequiresMountsFor = [ "/var/lib/influxdb2" ];
 
   # The authorized key comes from profiles/base.nix.
   users.users.${username} = {
