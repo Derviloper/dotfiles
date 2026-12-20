@@ -27,13 +27,26 @@ in
     ./disko.nix
     ./hardware.nix
     ../../profiles/server.nix
+    ../../modules/nixos/autodarts.nix
     ../../modules/nixos/kiosk.nix
     ../../modules/nixos/libvirt-haos.nix
     ../../modules/nixos/tailscale.nix
   ];
 
-  # The touch display on HDMI (docs/homelab-haos.md).
-  local.kiosk.url = haUrl;
+  # The touch display on HDMI (docs/homelab-haos.md), with the scoreboard of the
+  # dartboard whose cameras run here (docs/homelab-autodarts.md).
+  local.kiosk.pages = [
+    {
+      name = "homeassistant";
+      label = "Home Assistant";
+      url = haUrl;
+    }
+    {
+      name = "darts";
+      label = "Darts";
+      url = "https://play.autodarts.io";
+    }
+  ];
 
   sops = {
     defaultSopsFile = ./secrets/sops.yaml;
@@ -88,6 +101,20 @@ in
   };
 
   services = {
+    # X leaves an output dark if it was disconnected when X started, and the
+    # touch panel can come up later -- it took 28s after a move. Its touch
+    # controller only powers up with a signal, so nothing could wake it. Drive
+    # the panel's output from the start instead.
+    xserver.xrandrHeads = [
+      {
+        output = "HDMI-1";
+        monitorConfig = ''
+          Option "Enable" "true"
+          Option "PreferredMode" "1920x1080"
+        '';
+      }
+    ];
+
     # Host metrics for Home Assistant's Glances integration, which reads REST API
     # v4 and v3 only -- hence Glances 4 from the pinned nixpkgs (flake.nix). The
     # explicit bind is for Glances 5, which listens on 127.0.0.1 by default; the

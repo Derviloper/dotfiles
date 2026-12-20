@@ -160,37 +160,53 @@ To publish another LAN service, add an `ingress` entry in
 
 ## 7 Touch display
 
-A 1920×1080 touch panel on HDMI shows Home Assistant full screen
-(`modules/nixos/kiosk.nix`). lightdm logs `admin` straight into a bspwm session
-whose bspwmrc starts two systemd user units: `kiosk-idle` (below) and
-`kiosk-browser`, which runs Chromium in kiosk mode on `local.kiosk.url`
-(`hosts/homelab/default.nix`). Point that at a
-dashboard path to show a dedicated touch dashboard instead of the default one.
-There is no cursor and no keybinding; the USB touch controller needs no setup.
+A 1920×1080 touch panel on HDMI shows Home Assistant and the Autodarts
+scoreboard ([homelab-autodarts.md](homelab-autodarts.md)), with a tab bar along
+its bottom edge to switch between them (`modules/nixos/kiosk.nix`). Each page in
+`local.kiosk.pages` (`hosts/homelab/default.nix`) gets its own bspwm desktop and
+its own Chromium in kiosk mode. lightdm logs `admin` straight into that bspwm
+session, whose bspwmrc starts the systemd user units: `kiosk-browser-<page>` for
+each page, `kiosk-bar` (the tab bar, in eww) and `kiosk-idle` (below). Point the
+Home Assistant page at a dashboard path to show a dedicated touch dashboard
+instead of the default one. There is no cursor and no keybinding; the USB touch
+controller needs no setup.
 
-Home Assistant needs a login once. Create a non-admin user for the display in
-Home Assistant, plug a USB keyboard into homelab and log in on the screen.
-Chromium's profile keeps the session, so it survives reboots and Chromium
-restarts. Do not use the `trusted_networks` auth provider for homelab's address
-instead: cloudflared connects from that same address.
+Tapping the other tab switches to it instantly, since both pages keep running.
+Tapping the tab already shown reloads its page by restarting that browser. That
+is the way back from a page that got stuck, say on a tab a link opened, which
+nobody could close without a keyboard.
+
+Each page needs a login once. Its Chromium profile
+(`~/.config/chromium-kiosk-<page>`) keeps the session, so it survives reboots
+and restarts. Plug a USB keyboard into homelab and log in on the screen:
+
+- **Home Assistant:** with a non-admin user created for the display. Do not use
+  the `trusted_networks` auth provider for homelab's address instead:
+  cloudflared connects from that same address.
+- **Darts:** with your Autodarts account, then select homelab's board.
 
 After 10 minutes without a touch, `kiosk-idle` dims the picture to black and the
-next touch brings it back. That touch also lands on the dashboard, so keep
-buttons away from where people tap to wake it. The backlight stays on: the panel
-powers down its touch controller as soon as the HDMI signal stops, so with DPMS
-nothing could wake it, which is why X runs with DPMS off.
+next touch brings it back. That touch also lands on the page or the tab bar, so
+keep buttons away from where people tap to wake it. A game of darts can run that
+long without anyone touching the panel, so it may go dark mid-game. The
+backlight stays on: the panel powers down its touch controller as soon as the
+HDMI signal stops, so with DPMS nothing could wake it, which is why X runs with
+DPMS off. For the same reason X drives `HDMI-1` at 1920×1080 from the start
+(`xrandrHeads` in `hosts/homelab/default.nix`): X leaves an output dark that was
+disconnected when it started, so a panel switched on after homelab booted would
+otherwise stay black.
 
 The display shares the session of `admin`, who has passwordless sudo. Anyone at
-the panel with a keyboard gets that browser and nothing else -- there is no
+the panel with a keyboard gets those browsers and nothing else -- there is no
 terminal binding, and the flake gives `admin` no password for a console login --
 but treat physical access to the box as access to the host.
 
-Both units restart on their own if they crash or are killed. Run these on
+The units restart on their own if they crash or are killed. Run these on
 homelab:
 
 ```sh
-systemctl --user status kiosk-browser kiosk-idle   # as admin
-journalctl --user -u kiosk-browser -u kiosk-idle
+systemctl --user status 'kiosk-*'                  # as admin
+journalctl --user -u 'kiosk-*'
 sudo systemctl restart display-manager             # restart the whole session
 DISPLAY=:0 xset q                                  # DPMS must say Disabled
 DISPLAY=:0 xinput list                             # the SiS touch controller
@@ -198,10 +214,13 @@ DISPLAY=:0 xinput list                             # the SiS touch controller
 
 ## 8 Backups
 
-Only two things on homelab cannot be rebuilt from this repo, and both are backed
-up to the HDD under `/mnt/hdd/backups`. Everything else -- the OS, every secret,
-the VM's definition -- comes back from the flake: `haos-provision` creates an
-empty HAOS VM, and a Home Assistant backup is restored into it.
+Only two things on homelab cannot be rebuilt from this repo and are worth
+keeping, and both are backed up to the HDD under `/mnt/hdd/backups`. Everything
+else -- the OS, every secret, the VM's definition -- comes back from the flake:
+`haos-provision` creates an empty HAOS VM, and a Home Assistant backup is
+restored into it. The Autodarts board's sign-in and calibration are not backed
+up; setting them up again takes minutes
+([homelab-autodarts.md](homelab-autodarts.md)).
 
 **Home Assistant** writes its own backups to an NFS share on homelab, which only
 the VM's address can mount. Set it up once in Home Assistant:

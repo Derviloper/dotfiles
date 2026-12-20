@@ -1,5 +1,6 @@
-# A touch display on a server: lightdm logs straight into a bspwm session whose
-# only window is a full-screen Chromium on `local.kiosk.url`.
+# A touch display on a server: lightdm logs straight into a bspwm session with a
+# Chromium for each of `local.kiosk.pages`, one per desktop, each filling the
+# screen above a tab bar that switches between them.
 #
 # Kept apart from modules/nixos/desktop/xserver.nix: that one enables
 # gnome-keyring, whose login keyring an autologin session never unlocks, so
@@ -14,6 +15,8 @@
 let
   cfg = config.local.kiosk;
 
+  browserUnit = page: "kiosk-browser-${page.name}.service";
+
   # The units are (re)started from here rather than wanted by
   # graphical-session.target. The xsession wrapper reaches that target before it
   # launches bspwm, which does not manage windows mapped before it. And the target
@@ -21,41 +24,156 @@ let
   # restart while admin is logged in over SSH -- so the next session's start of it
   # is a no-op; restart is what binds the units to this X server.
   bspwmrc = pkgs.writeShellScript "kiosk-bspwmrc" ''
-    bspc monitor -d kiosk
-    bspc desktop kiosk -l monocle
+    bspc monitor -d ${lib.escapeShellArgs (map (page: page.name) cfg.pages)}
 
     bspc config border_width       0
     bspc config window_gap         0
     bspc config borderless_monocle true
     bspc config gapless_monocle    true
+    # --kiosk asks for fullscreen, which would cover the tab bar. Refused, the
+    # window stays tiled above the bar's strut, still without browser UI.
+    bspc config ignore_ewmh_fullscreen all
+    # Chromium asks to be activated when it starts, which would switch to its
+    # page despite follow=off -- at login, or when a page in the background
+    # restarts. Only the tab bar switches pages.
+    bspc config ignore_ewmh_focus true
 
-    systemctl --user restart kiosk-browser.service kiosk-idle.service
+    ${lib.concatMapStrings (page: ''
+      bspc desktop ${page.name} -l monocle
+      bspc rule -a kiosk-${page.name} desktop=${page.name} follow=off
+    '') cfg.pages}
+    systemctl --user restart ${toString (map browserUnit cfg.pages)} kiosk-bar.service kiosk-idle.service
   '';
 
-  browser = pkgs.writeShellApplication {
-    name = "kiosk-browser";
+  # One Chromium process per page, each with its own profile: on a shared one, a
+  # second `chromium` only hands its URL to the running instance and exits.
+  browser =
+    page:
+    pkgs.writeShellApplication {
+      name = "kiosk-browser-${page.name}";
+      runtimeInputs = with pkgs; [
+        chromium
+        gnused
+      ];
+      text = ''
+        profile="$HOME/.config/chromium-kiosk-${page.name}"
+
+        # After a power cut Chromium offers to restore the last session in a bubble
+        # over the page, which nobody can dismiss without a keyboard.
+        prefs="$profile/Default/Preferences"
+        if [ -f "$prefs" ]; then
+          sed -i 's/"exited_cleanly":false/"exited_cleanly":true/; s/"exit_type":"[^"]*"/"exit_type":"Normal"/' "$prefs"
+        fi
+
+        # --class: the WM_CLASS bspwmrc's rule puts on this page's desktop.
+        # --overscroll-history-navigation=0: a sideways swipe would otherwise go
+        # back, off the page, with no address bar to return.
+        exec chromium \
+          --user-data-dir="$profile" \
+          --class=kiosk-${page.name} \
+          --kiosk \
+          --no-first-run \
+          --no-default-browser-check \
+          --noerrdialogs \
+          --password-store=basic \
+          --overscroll-history-navigation=0 \
+          ${lib.escapeShellArg page.url}
+      '';
+    };
+
+  # The active tab reloads its page by restarting the browser, which the profile
+  # keeps logged in. Without a keyboard, that is the only way back from a page
+  # that got stuck, say on a tab a link opened. --no-block: eww kills an onclick
+  # command after 200ms, and Chromium takes longer than that to stop.
+  tab = pkgs.writeShellApplication {
+    name = "kiosk-tab";
+    runtimeInputs = [ pkgs.bspwm ];
+    text = ''
+      if [ "$(bspc query -D -d focused --names)" = "$1" ]; then
+        systemctl --user restart --no-block "kiosk-browser-$1.service"
+      else
+        bspc desktop -f "$1"
+      fi
+    '';
+  };
+
+  focusedDesktop = pkgs.writeShellApplication {
+    name = "kiosk-focused-desktop";
+    runtimeInputs = [ pkgs.bspwm ];
+    text = ''
+      bspc query -D -d focused --names
+      bspc subscribe desktop_focus | while read -r _ _ desktop; do
+        bspc query -D -d "$desktop" --names
+      done
+    '';
+  };
+
+  # The strut is what keeps the tiled browsers above the bar, as on desktop01
+  # (modules/home/eww).
+  barConfig = pkgs.linkFarm "kiosk-bar" {
+    "eww.yuck" = pkgs.writeText "eww.yuck" ''
+      (deflisten desktop :initial "${(lib.head cfg.pages).name}"
+        "${lib.getExe focusedDesktop}")
+
+      (defwindow bar
+        :monitor 0
+        :stacking "fg"
+        :windowtype "dock"
+        :geometry (geometry :x "0%"
+                            :y "0%"
+                            :width "100%"
+                            :height "48px"
+                            :anchor "bottom center")
+        :reserve (struts :side "bottom" :distance "48px")
+        (box :class "tabs" :orientation "h" :space-evenly true :spacing 0
+          ${
+            lib.concatMapStrings (page: ''
+              (button :class "tab ''${desktop == '${page.name}' ? 'active' : 'idle'}"
+                      :onclick "${lib.getExe tab} ${page.name}"
+                ${builtins.toJSON page.label})
+            '') cfg.pages
+          }))
+    '';
+
+    "eww.scss" = pkgs.writeText "eww.scss" ''
+      * {
+        all: unset;
+        font-size: 20px;
+      }
+
+      window {
+        background-color: #000000;
+      }
+
+      .tab {
+        color: #888888;
+        border-top: 4px solid #000000;
+      }
+
+      .tab.active {
+        color: #ffffff;
+        font-weight: bold;
+        border-top-color: #03a9f4;
+      }
+    '';
+  };
+
+  bar = pkgs.writeShellApplication {
+    name = "kiosk-bar";
+    # bash for the daemon: eww runs a deflisten command with whatever `sh` is on
+    # PATH, and a user unit's PATH has none, which leaves the tabs' highlight
+    # stuck on the first page.
     runtimeInputs = with pkgs; [
-      chromium
-      gnused
+      bash
+      eww
     ];
     text = ''
-      # After a power cut Chromium offers to restore the last session in a bubble
-      # over the page, which nobody can dismiss without a keyboard.
-      prefs="$HOME/.config/chromium/Default/Preferences"
-      if [ -f "$prefs" ]; then
-        sed -i 's/"exited_cleanly":false/"exited_cleanly":true/; s/"exit_type":"[^"]*"/"exit_type":"Normal"/' "$prefs"
-      fi
-
-      # --overscroll-history-navigation=0: a sideways swipe would otherwise go
-      # back, off the dashboard, with no address bar to return.
-      exec chromium \
-        --kiosk \
-        --no-first-run \
-        --no-default-browser-check \
-        --noerrdialogs \
-        --password-store=basic \
-        --overscroll-history-navigation=0 \
-        ${lib.escapeShellArg cfg.url}
+      eww -c ${barConfig} daemon --no-daemonize &
+      until eww -c ${barConfig} ping > /dev/null 2>&1; do
+        sleep 0.2
+      done
+      eww -c ${barConfig} open bar
+      wait
     '';
   };
 
@@ -75,8 +193,7 @@ let
     '';
   };
 
-  # The touch that brightens the panel also lands on the page. Not
-  # --not-when-fullscreen: the browser always is.
+  # The touch that brightens the panel also lands on the page.
   idle = pkgs.writeShellApplication {
     name = "kiosk-idle";
     runtimeInputs = [
@@ -107,10 +224,34 @@ let
   };
 in
 {
-  options.local.kiosk.url = lib.mkOption {
-    type = lib.types.str;
-    example = "http://homeassistant.local:8123/dashboard-kiosk/0";
-    description = "Page the kiosk display shows full screen.";
+  options.local.kiosk.pages = lib.mkOption {
+    type = lib.types.nonEmptyListOf (
+      lib.types.submodule {
+        options = {
+          name = lib.mkOption {
+            # It ends up in a desktop name, a unit name, a path and a shell line.
+            type = lib.types.strMatching "[a-z0-9-]+";
+            description = "Names the page's desktop, user unit, Chromium profile and window class.";
+          };
+          label = lib.mkOption {
+            type = lib.types.str;
+            description = "Text on the page's tab.";
+          };
+          url = lib.mkOption {
+            type = lib.types.str;
+            description = "What the page shows.";
+          };
+        };
+      }
+    );
+    example = [
+      {
+        name = "homeassistant";
+        label = "Home Assistant";
+        url = "http://homeassistant.local:8123/dashboard-kiosk/0";
+      }
+    ];
+    description = "Pages the kiosk display switches between with its tab bar. The first is shown when the session starts.";
   };
 
   config = {
@@ -151,9 +292,18 @@ in
       };
     };
 
-    systemd.user.services = {
-      kiosk-browser = sessionUnit "Full-screen browser on the kiosk display" browser;
-      kiosk-idle = sessionUnit "Dim the kiosk display to black when idle" idle;
-    };
+    systemd.user.services =
+      lib.listToAttrs (
+        map (
+          page:
+          lib.nameValuePair "kiosk-browser-${page.name}" (
+            sessionUnit "Kiosk page ${page.label}" (browser page)
+          )
+        ) cfg.pages
+      )
+      // {
+        kiosk-bar = sessionUnit "Tab bar of the kiosk display" bar;
+        kiosk-idle = sessionUnit "Dim the kiosk display to black when idle" idle;
+      };
   };
 }

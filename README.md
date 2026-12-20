@@ -11,7 +11,7 @@ with [home-manager](https://github.com/nix-community/home-manager), secrets with
 | Host | Role | Notes |
 | --- | --- | --- |
 | `desktop01` | Graphical dev workstation | VMware guest, bspwm + sxhkd + eww, rebuilt in place |
-| `homelab` | KVM host with a touch display | `br0` bridge, Tailscale, runs the Home Assistant OS VM behind a Cloudflare Tunnel and shows its dashboard in a bspwm kiosk |
+| `homelab` | KVM host with a touch display | `br0` bridge, Tailscale, runs the Home Assistant OS VM (behind a Cloudflare Tunnel) and an Autodarts board, and shows both in a bspwm kiosk |
 | `server01` | Single-node k3s cluster | Argo CD GitOps, Traefik, monitoring stack |
 
 All three run NixOS 26.11 on `x86_64-linux`.
@@ -116,4 +116,5 @@ A few choices that look wrong at a glance and are not:
 - [docs/install.md](docs/install.md) -- installing a host from scratch
 - [docs/secrets.md](docs/secrets.md) -- sops, age recipients, rotation
 - [docs/homelab-haos.md](docs/homelab-haos.md) -- the Home Assistant OS VM
+- [docs/homelab-autodarts.md](docs/homelab-autodarts.md) -- the Autodarts board
 - [docs/kubernetes.md](docs/kubernetes.md) -- the k3s cluster and Argo CD
