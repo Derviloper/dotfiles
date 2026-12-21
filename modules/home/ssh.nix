@@ -8,8 +8,8 @@ in
     enableDefaultConfig = false;
 
     # ssh takes the FIRST value for each keyword, so config.local wins over the
-    # blocks below. That is where an address that must not be published goes:
-    # server01's origin IP would let anyone bypass Cloudflare. See docs/secrets.md.
+    # blocks below. That is where server01's address goes, to keep it out of this
+    # repo. See docs/secrets.md.
     includes = [ "config.local" ];
 
     settings = {

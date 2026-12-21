@@ -23,9 +23,9 @@ holes and the fail2ban jail, which are in `hosts/server01/default.nix` and need
   directly, so the server side is not behind NAT.
 - **Nothing addresses server01 by name.** SIP is UDP straight to the origin;
   Cloudflare is not in the path and cannot be. Because Asterisk is not behind
-  NAT it needs no `external_media_address`, so the origin IP appears in neither
-  the config nor public DNS -- only in the two phones. That keeps the stance in
-  [secrets.md](secrets.md) intact.
+  NAT it needs no `external_media_address`, so the origin IP is not in the config,
+  only in the two phones. It is public all the same, through the `photos` DNS record
+  ([kubernetes.md](kubernetes.md#why-photos-is-dns-only)).
 - **A non-standard SIP port.** 5060 attracts a constant REGISTER/OPTIONS flood.
   See the comment in `values.yaml` for how much this is and is not worth.
 - **A hostPath for the security log.** Asterisk writes its failed-auth events to

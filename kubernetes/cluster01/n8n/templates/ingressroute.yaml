@@ -8,6 +8,9 @@ spec:
     - kind: Rule
       match: Host(`{{ .Values.host }}`)
       priority: 10
+      middlewares:
+        - name: cloudflare-only
+          namespace: traefik
       services:
         - name: n8n
           port: 80

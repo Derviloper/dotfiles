@@ -52,6 +52,19 @@ if [[ -n $unsealed ]]; then
   exit 1
 fi
 
+# A route without the middleware answers anyone who connects to the origin
+# directly. Immich is meant to; the Traefik dashboard's entrypoint is not exposed.
+unfiltered=$(yq -N 'select(.kind == "IngressRoute" and (.spec.entryPoints // [] | join(",")) != "traefik") |
+  (.metadata.namespace + "/" + .metadata.name) as $route | .spec.routes[] |
+  select([.middlewares[]? | select(.name == "cloudflare-only" and .namespace == "traefik")] | length == 0) |
+  $route + ": " + .match' "$render_dir"/*.yaml)
+unfiltered=$(grep -v '^immich/immich-route: ' <<<"$unfiltered" || true)
+if [[ -n $unfiltered ]]; then
+  echo "IngressRoute rules without the cloudflare-only middleware (docs/kubernetes.md):" >&2
+  echo "$unfiltered" >&2
+  exit 1
+fi
+
 # CRDs shipped by upstream charts are theirs to validate, not this repo's.
 kubeconform -strict -summary -skip CustomResourceDefinition \
   -kubernetes-version "$kubernetes_version" \

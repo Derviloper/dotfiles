@@ -142,11 +142,11 @@ key unseals every `SealedSecret` in `kubernetes/`. Two consequences:
 `~/.ssh/config`. ssh takes the **first** value it obtains for each keyword, so
 anything in `~/.ssh/config.local` overrides the committed blocks.
 
-That file is where a host's real address goes when it must not be published.
-`server01` sits behind Cloudflare -- `derviloper.de` resolves to Cloudflare, not
-to the box -- so committing its origin IP here would let anyone bypass the proxy
-and reach the origin directly, defeating the WAF and the `forwardedHeaders`
-trustedIPs setup in `kubernetes/cluster01/traefik/values.yaml`.
+That file is where a host's real address goes, so that it stays out of the repo.
+For `server01` it is no longer a secret: `derviloper.de` resolves to Cloudflare,
+but `photos.derviloper.de` is "DNS only" and resolves to the box. What keeps
+visitors from skipping Cloudflare for everything else is the `cloudflare-only`
+middleware ([kubernetes.md](kubernetes.md#cloudflare-in-front)), not the address.
 
 ```sh
 cat > ~/.ssh/config.local <<'EOT'

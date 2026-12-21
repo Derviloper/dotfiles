@@ -39,13 +39,16 @@ about three minutes.
 
 ## Cloudflare in front
 
-Every public hostname is proxied by Cloudflare, and Traefik's `web` and
-`websecure` entrypoints refuse any connection that does not come from
-Cloudflare's edge (the `cloudflare-only` middleware in
-`kubernetes/cluster01/traefik/values.yaml`). So:
+Every public hostname except `photos` (see [Immich](#immich)) is proxied by
+Cloudflare, and its route refuses any connection that does not come from
+Cloudflare's edge, through the `cloudflare-only` middleware in
+`kubernetes/cluster01/traefik/values.yaml`. The `photos` record makes the origin IP
+public, so that middleware is all that keeps visitors from skipping Cloudflare. So:
 
 - A new hostname must be created **proxied** (orange cloud). "DNS only" sends
   visitors straight to the origin, where they get a 403.
+- A new IngressRoute must name the middleware in every rule. `just check-k8s` and
+  CI fail if one does not.
 - Cloudflare's ranges change rarely, but they do change; refresh the list from
   [cloudflare.com/ips](https://www.cloudflare.com/ips/) when they announce it.
   It is the same list that decides whose `X-Forwarded-For` Traefik trusts.
@@ -109,13 +112,19 @@ is empty again but the box is not: push `setupMode: true`, choose "Restore from
 backup" on the welcome screen and pick the newest dump. The thumbnails are gone, so
 run the missing thumbnail job under Administration > Job Queues.
 
-### Uploads over 100 MB
+### Why `photos` is "DNS only"
 
-Cloudflare rejects any request over 100 MB, and Immich's apps send each file as one
-request, so longer videos fail through the public hostname. The server already
-accepts chunked uploads (since v4.0.0), but the apps do not use them yet. Until they
-do, upload large files, and any bulk import, from desktop01 through the
-port-forward above.
+Cloudflare's proxy rejects any request over 100 MB, and Immich's apps send each file
+as one request, so longer videos would fail. The `photos` record therefore points
+straight at server01, and its route goes without the `cloudflare-only` middleware.
+The price is that the record publishes the origin IP and that nothing stands in
+front of Immich's login, so every account needs a strong password or a passkey.
+
+The server has accepted chunked uploads since v4.0.0, but the apps do not use them
+yet. Once they do, set the record back to proxied, add the middleware to
+`kubernetes/cluster01/immich/templates/ingressroute.yaml` and drop the exception in
+`scripts/check-kubernetes.sh`. The origin IP stays known, though: DNS history
+services keep it.
 
 ### Upgrading VectorChord
 

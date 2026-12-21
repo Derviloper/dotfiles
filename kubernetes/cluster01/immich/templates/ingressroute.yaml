@@ -1,4 +1,6 @@
 {{- if not .Values.setupMode }}
+# No cloudflare-only middleware, unlike every other route: this hostname is "DNS
+# only", because Cloudflare's proxy rejects uploads over 100 MB.
 apiVersion: traefik.io/v1alpha1
 kind: IngressRoute
 metadata:

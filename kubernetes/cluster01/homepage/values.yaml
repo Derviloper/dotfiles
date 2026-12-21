@@ -28,6 +28,9 @@ extraObjects:
         - kind: Rule
           match: Host(`derviloper.de`)
           priority: 10
+          middlewares:
+            - name: cloudflare-only
+              namespace: traefik
           services:
             - name: homepage
               port: 80
@@ -35,6 +38,8 @@ extraObjects:
           match: PathPrefix(`/`)
           priority: 1
           middlewares:
+            - name: cloudflare-only
+              namespace: traefik
             - name: homepage-redirect-middleware
           # The redirect answers before any backend is asked; Traefik's built-in
           # no-op service fills the required slot.
