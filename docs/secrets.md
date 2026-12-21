@@ -37,8 +37,8 @@ After changing recipients in `.sops.yaml`, re-key existing files:
 sops updatekeys hosts/homelab/secrets/sops.yaml
 ```
 
-server01 has no `sops.yaml`: its only secret, `sealed-secrets-key.yaml`, names
-its own `sopsFile`.
+On server01, `sealed-secrets-key.yaml` is a file of its own next to `sops.yaml`
+and names its own `sopsFile`.
 
 ## Adding a secret
 
@@ -158,6 +158,17 @@ chmod 600 ~/.ssh/config.local
 
 `deploy-rs`, `scripts/get-kubeconfig.sh` and `just tunnel` all go through ssh,
 so they pick this up automatically.
+
+## server01
+
+`hosts/server01/secrets/sops.yaml` holds:
+
+- `storagebox/credentials` -- the SMB login for the Hetzner Storage Box, as a
+  mount.cifs credentials file with one `username=` and one `password=` line. It
+  belongs to a sub-account confined to the `server01` directory, not to the main
+  account. The kernel keeps using the password it mounted with, so to rotate it,
+  set a new one in the Hetzner Console, update it here, deploy, then run
+  `sudo systemctl restart mnt-storagebox.mount` and restart `immich-server`.
 
 ## homelab
 

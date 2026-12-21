@@ -1,0 +1,95 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: immich-machine-learning
+  namespace: immich
+  labels:
+    app.kubernetes.io/instance: immich
+    app.kubernetes.io/name: immich-machine-learning
+spec:
+  replicas: 1
+  revisionHistoryLimit: 10
+  strategy:
+    # Two pods overlapping during a rolling update could hold two sets of models.
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: immich
+      app.kubernetes.io/name: immich-machine-learning
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/instance: immich
+        app.kubernetes.io/name: immich-machine-learning
+    spec:
+      # See server.yaml; this container reads IMMICH_* variables too.
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+      containers:
+        - name: machine-learning
+          image: {{ .Values.machineLearning.repository }}:{{ .Values.image.tag }}
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 3003
+              name: http
+              protocol: TCP
+          env:
+            # Everything else already defaults to /cache.
+            - name: MPLCONFIGDIR
+              value: /cache/matplotlib-config
+          resources:{{ .Values.machineLearning.resources | toYaml | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: cache
+              mountPath: /cache
+          startupProbe:
+            httpGet:
+              path: /ping
+              port: http
+            periodSeconds: 10
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /ping
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /ping
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 5
+      volumes:
+        - name: cache
+          persistentVolumeClaim:
+            claimName: immich-machine-learning
+---
+# Named and numbered to match Immich's default machine learning URL.
+apiVersion: v1
+kind: Service
+metadata:
+  name: immich-machine-learning
+  namespace: immich
+  labels:
+    app.kubernetes.io/instance: immich
+    app.kubernetes.io/name: immich-machine-learning
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 3003
+      protocol: TCP
+      targetPort: http
+  selector:
+    app.kubernetes.io/instance: immich
+    app.kubernetes.io/name: immich-machine-learning

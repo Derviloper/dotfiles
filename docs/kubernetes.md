@@ -72,6 +72,64 @@ reachable from outside anyway, so it does not follow the port-forward rule above
   configured. Credentials are also encrypted with the sealed `encryption-key`;
   without it a database restore is useless, so keep it outside this cluster too.
 
+## Immich
+
+Published at `photos.derviloper.de` behind its own login. The state is split:
+
+| What | Where |
+| --- | --- |
+| Originals, transcoded videos, profile pictures, nightly database dumps | Hetzner Storage Box, `/mnt/storagebox/immich` on the node |
+| Thumbnails and previews | `immich-thumbs` PVC on the SSD |
+| Database | its own CNPG cluster, `immich-cluster`, on the SSD |
+
+- NixOS mounts the box (`hosts/server01/default.nix`), so changing the mount is a
+  deploy, not a git push. Restart `immich-server` afterwards: a running pod keeps
+  the old mount.
+- The server pod stuck in `ContainerCreating` over a failed `hostPath` type check
+  means the box is not mounted. `/mnt/storagebox/immich` was created by hand, on
+  the box, exactly so that Immich cannot start without it and fill the SSD.
+- **The box holds the only copy of the originals.** Nothing backs it up yet. The
+  database dumps are on it too, so losing server01 is recoverable and losing the
+  box is not.
+- Everything set under Administration > Settings lives in the database, except the
+  external domain, which the chart sets.
+
+### First start and restore
+
+`setupMode` in `kubernetes/cluster01/immich/values.yaml` exists because the first
+visitor to an empty instance becomes its admin. While it is `true`, sign-up is open
+and there is no public route, so go through a port-forward:
+
+```sh
+kubectl -n immich port-forward svc/immich-server 2283:2283   # http://127.0.0.1:2283
+```
+
+Sign up, then push `setupMode: false`. After a reinstall of server01 the database
+is empty again but the box is not: push `setupMode: true`, choose "Restore from
+backup" on the welcome screen and pick the newest dump. The thumbnails are gone, so
+run the missing thumbnail job under Administration > Job Queues.
+
+### Uploads over 100 MB
+
+Cloudflare rejects any request over 100 MB, and Immich's apps send each file as one
+request, so longer videos fail through the public hostname. The server already
+accepts chunked uploads (since v4.0.0), but the apps do not use them yet. Until they
+do, upload large files, and any bulk import, from desktop01 through the
+port-forward above.
+
+### Upgrading VectorChord
+
+Bumping `database.vchord.tag` also updates the extension, but not the indexes built
+with it. Reindex once the database pod is back:
+
+```sh
+kubectl -n immich exec immich-cluster-1 -c postgres -- psql -d immich \
+  -c 'REINDEX INDEX face_index' -c 'REINDEX INDEX clip_index'
+```
+
+A new PostgreSQL major means bumping `database.tag` and the suffix of
+`database.vchord.tag` together.
+
 ## Ports that are not HTTP
 
 `asterisk` is not reached through Traefik: UDP 5160 plus the RTP range
@@ -137,7 +195,7 @@ job deliberately:
 kubectl -n argocd delete application <name>
 ```
 
-The PVCs of n8n and Traefik, and the CNPG `Cluster`, carry
+The PVCs of n8n and Traefik, Immich's thumbnails, and both CNPG `Cluster`s carry
 `argocd.argoproj.io/sync-options: Prune=false,Delete=false` and survive even
 that; delete them by hand if you really mean it.
 

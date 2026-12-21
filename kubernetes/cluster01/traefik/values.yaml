@@ -62,6 +62,11 @@ ports:
     forwardedHeaders:
       trustedIPs: *cloudflare-ips
     middlewares: *cloudflare-only
+    # Time to receive a whole request, body included. The default 60s cuts off
+    # Immich uploads from slow connections.
+    transport:
+      respondingTimeouts:
+        readTimeout: 600s
 extraObjects:
   # No ipStrategy, so it checks the connecting address rather than
   # X-Forwarded-For. That is the real peer because the Service keeps

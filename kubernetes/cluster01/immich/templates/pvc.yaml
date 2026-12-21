@@ -1,0 +1,35 @@
+# Thumbnails and previews, on the SSD because every scroll reads them. Immich can
+# regenerate them, but refuses to start once the marker file it keeps in here is
+# gone, so Argo CD must not delete it.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: immich-thumbs
+  namespace: immich
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+  labels:
+    app.kubernetes.io/instance: immich
+    app.kubernetes.io/name: immich-server
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: {{ .Values.thumbs.size }}
+---
+# Downloaded models. Losing it only means downloading them again.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: immich-machine-learning
+  namespace: immich
+  labels:
+    app.kubernetes.io/instance: immich
+    app.kubernetes.io/name: immich-machine-learning
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: {{ .Values.machineLearning.cache.size }}

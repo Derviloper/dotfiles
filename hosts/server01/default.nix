@@ -27,14 +27,46 @@ in
 
   time.timeZone = "Etc/UTC";
 
-  sops.secrets."sealed-secrets-key.yaml" = {
-    sopsFile = ./secrets/sealed-secrets-key.yaml;
-    key = "";
+  sops = {
+    defaultSopsFile = ./secrets/sops.yaml;
+    secrets = {
+      "sealed-secrets-key.yaml" = {
+        sopsFile = ./secrets/sealed-secrets-key.yaml;
+        key = "";
+      };
+      "storagebox/credentials" = { };
+    };
   };
 
   boot.loader.grub = {
     efiSupport = true;
     efiInstallAsRemovable = true;
+  };
+
+  # Hetzner Storage Box, for data too big for the SSD: Immich's media lives in
+  # immich/ on it (kubernetes/cluster01/immich). Mounted on first access, so a box
+  # that is down neither holds up the boot nor needs a manual remount. uid 1000 is
+  # the user that pod runs as.
+  fileSystems."/mnt/storagebox" = {
+    device = "//u759449-sub1.your-storagebox.de/u759449-sub1";
+    fsType = "cifs";
+    options = [
+      "credentials=${config.sops.secrets."storagebox/credentials".path}"
+      "vers=3.1.1"
+      "seal" # encrypts the traffic, which SMB does not do by default
+      "uid=1000"
+      "gid=1000"
+      "file_mode=0640"
+      "dir_mode=0750"
+      "nosuid"
+      "nodev"
+      "noexec"
+      "nofail"
+      "noauto"
+      "_netdev"
+      "x-systemd.automount"
+      "x-systemd.mount-timeout=30s"
+    ];
   };
 
   services = {

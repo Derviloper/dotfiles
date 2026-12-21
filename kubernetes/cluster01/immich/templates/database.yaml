@@ -1,0 +1,63 @@
+# Immich's own cluster rather than a database in the postgresql app: it needs
+# VectorChord, and mounting an extension as an image takes PostgreSQL 18 or later.
+# The operator, from the postgresql app, generates the password into the secret
+# immich-cluster-app.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: immich-cluster
+  namespace: immich
+  # Albums, faces and every file's owner live only here. Argo CD never deletes it,
+  # even when this app goes; the PVCs are owned by it and stay too.
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  imageName: {{ .Values.database.repository }}:{{ .Values.database.tag }}
+  instances: 1
+  bootstrap:
+    initdb:
+      database: immich
+      owner: immich
+  storage:
+    size: {{ .Values.database.storage.size }}
+  resources:{{ .Values.database.resources | toYaml | nindent 4 }}
+  postgresql:
+    shared_preload_libraries:
+      - vchord.so
+    extensions:
+      - name: vchord
+        image:
+          reference: {{ .Values.database.vchord.repository }}:{{ .Values.database.vchord.tag }}
+---
+# Creates the extensions that need a superuser, so Immich does not have to be one.
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: immich
+  namespace: immich
+spec:
+  databaseReclaimPolicy: retain
+  name: immich
+  owner: immich
+  cluster:
+    name: immich-cluster
+  extensions:
+    - name: vector
+    - name: vchord
+      # Follows the image, so bumping its tag also updates the extension.
+      version: {{ .Values.database.vchord.tag | splitList "-" | first | quote }}
+    - name: cube
+    - name: earthdistance
+---
+# CNPG's own enablePodMonitor is deprecated in favour of declaring this.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: immich-cluster
+  namespace: immich
+spec:
+  selector:
+    matchLabels:
+      cnpg.io/cluster: immich-cluster
+  podMetricsEndpoints:
+    - port: metrics
