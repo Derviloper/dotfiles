@@ -4,6 +4,7 @@
     ../../modules/home/eww
     ../../modules/home/bspwm
     ../../modules/home/sxhkd
+    ../../modules/home/claude
     ../../modules/home/ghostty.nix
     ../../modules/home/git.nix
     ../../modules/home/live-config.nix
