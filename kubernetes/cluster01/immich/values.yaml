@@ -11,7 +11,7 @@ timezone: Europe/Berlin
 # true, sign-up is open and there is no public route; false closes sign-up and
 # publishes the host. Set it back to true to restore a database dump into an
 # empty instance (docs/kubernetes.md).
-setupMode: true
+setupMode: false
 # The directory on the Hetzner Storage Box that hosts/server01/default.nix mounts:
 # originals, transcoded videos and Immich's own database dumps.
 mediaPath: /mnt/storagebox/immich
