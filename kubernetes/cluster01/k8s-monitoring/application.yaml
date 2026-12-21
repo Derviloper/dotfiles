@@ -5,6 +5,10 @@ metadata:
   namespace: argocd
   finalizers:
     - resources-finalizer.argocd.argoproj.io
+    # Argo CD adds these two because the chart has a pre-delete hook. Without them
+    # here, the root app removes them again on every sync. Drop them if the hook goes.
+    - pre-delete-finalizer.argocd.argoproj.io
+    - pre-delete-finalizer.argocd.argoproj.io/cleanup
 spec:
   project: default
   sources:
