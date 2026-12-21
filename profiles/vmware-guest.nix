@@ -5,6 +5,16 @@
 {
   virtualisation.vmware.guest.enable = true;
 
+  # Both VMware mounts, /mnt/hgfs and the vmblock one from the NixOS module, are
+  # of type `fuse`, for which mount(8) runs `mount.fuse`. nixpkgs dropped FUSE 2,
+  # which provided it, and FUSE 3 only ships the helper as `mount.fuse3`.
+  system.fsPackages = [
+    (pkgs.runCommand "mount-fuse" { } ''
+      mkdir -p $out/bin
+      ln -s ${lib.getExe' pkgs.fuse3 "mount.fuse3"} $out/bin/mount.fuse
+    '')
+  ];
+
   fileSystems."/mnt/hgfs" = {
     device = ".host:/";
     fsType = "fuse./run/current-system/sw/bin/vmhgfs-fuse";
