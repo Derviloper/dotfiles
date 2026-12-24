@@ -15,8 +15,17 @@
 }:
 let
   cfg = config.local.kiosk;
+  hasPresence = cfg.presence != null;
 
   browserUnit = page: "kiosk-browser-${page.name}.service";
+
+  sessionUnits =
+    map browserUnit cfg.pages
+    ++ [
+      "kiosk-bar.service"
+      "kiosk-idle.service"
+    ]
+    ++ lib.optional hasPresence "kiosk-presence.service";
 
   # The units are (re)started from here rather than wanted by
   # graphical-session.target. The xsession wrapper reaches that target before it
@@ -43,7 +52,7 @@ let
       bspc desktop ${page.name} -l monocle
       bspc rule -a kiosk-${page.name} desktop=${page.name} follow=off
     '') cfg.pages}
-    systemctl --user restart ${toString (map browserUnit cfg.pages)} kiosk-bar.service kiosk-idle.service
+    systemctl --user restart ${toString sessionUnits}
   '';
 
   # One Chromium process per page, each with its own profile: on a shared one, a
@@ -226,9 +235,9 @@ let
     '';
   };
 
-  # Idle goes black through the gamma ramp, never DPMS: the panel cuts power to
-  # its touch controller as soon as the HDMI signal stops, which leaves nothing
-  # that could wake it. The backlight stays lit.
+  # Idle goes black through the gamma ramp, not DPMS: the panel cuts power to its
+  # touch controller as soon as the HDMI signal stops, so no touch could wake it.
+  # Only the presence sensor below can. The backlight stays lit.
   brightness = pkgs.writeShellApplication {
     name = "kiosk-brightness";
     runtimeInputs = with pkgs; [
@@ -257,6 +266,53 @@ let
     '';
   };
 
+  # Really switches the panel off while the presence sensor sees nobody. The
+  # sensor repeats its state every 30s; without a message for 90s it, the network
+  # or the broker is down, and the panel stays on so that touch works.
+  #
+  # Resetting the idle time on every ON keeps kiosk-idle from dimming in front of
+  # someone, and undoes the dimming after a longer absence. Once the messages
+  # stop, its timer runs again by itself.
+  presence = pkgs.writeShellApplication {
+    name = "kiosk-presence";
+    runtimeInputs = with pkgs; [
+      mosquitto
+      xset
+    ];
+    text = ''
+      panel=unknown
+      power() {
+        [ "$panel" != "$1" ] || return 0
+        echo "Panel $1 ($2)"
+        xset dpms force "$1"
+        panel=$1
+      }
+
+      while true; do
+        if read -r -t 90 state; then
+          case $state in
+            ON)
+              power on "someone is there"
+              xset s reset
+              ;;
+            OFF) power off "nobody is there" ;;
+          esac
+        else
+          # Above 128 is the timeout, anything else the end of the loop below.
+          [ $? -gt 128 ] || exit 1
+          power on "no word from the sensor"
+        fi
+      done < <(
+        # The options, password included, stay off the command line, which
+        # Glances shows to the LAN on homelab.
+        while true; do
+          mosquitto_sub -o ${lib.escapeShellArg cfg.presence} || true
+          sleep 5
+        done
+      )
+    '';
+  };
+
   # Units for Restart= and a journal. Only the bspwmrc above starts them, so an
   # SSH login never does. Never rate-limited: while X restarts they fail every
   # couple of seconds, and a unit that gave up would stay down once X is back.
@@ -273,34 +329,48 @@ let
   };
 in
 {
-  options.local.kiosk.pages = lib.mkOption {
-    type = lib.types.nonEmptyListOf (
-      lib.types.submodule {
-        options = {
-          name = lib.mkOption {
-            # It ends up in a desktop name, a unit name, a path and a shell line.
-            type = lib.types.strMatching "[a-z0-9-]+";
-            description = "Names the page's desktop, user unit, Chromium profile and window class.";
+  options.local.kiosk = {
+    pages = lib.mkOption {
+      type = lib.types.nonEmptyListOf (
+        lib.types.submodule {
+          options = {
+            name = lib.mkOption {
+              # It ends up in a desktop name, a unit name, a path and a shell line.
+              type = lib.types.strMatching "[a-z0-9-]+";
+              description = "Names the page's desktop, user unit, Chromium profile and window class.";
+            };
+            label = lib.mkOption {
+              type = lib.types.str;
+              description = "Text on the page's tab.";
+            };
+            url = lib.mkOption {
+              type = lib.types.str;
+              description = "What the page shows.";
+            };
           };
-          label = lib.mkOption {
-            type = lib.types.str;
-            description = "Text on the page's tab.";
-          };
-          url = lib.mkOption {
-            type = lib.types.str;
-            description = "What the page shows.";
-          };
-        };
-      }
-    );
-    example = [
-      {
-        name = "homeassistant";
-        label = "Home Assistant";
-        url = "http://homeassistant.local:8123/dashboard-kiosk/0";
-      }
-    ];
-    description = "Pages the kiosk display switches between with its tab bar. The first is shown when the session starts.";
+        }
+      );
+      example = [
+        {
+          name = "homeassistant";
+          label = "Home Assistant";
+          url = "http://homeassistant.local:8123/dashboard-kiosk/0";
+        }
+      ];
+      description = "Pages the kiosk display switches between with its tab bar. The first is shown when the session starts.";
+    };
+
+    presence = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      example = "/run/secrets/rendered/kiosk-presence";
+      description = ''
+        Path, on the host, of a mosquitto_sub options file that subscribes to a
+        presence sensor publishing ON and OFF at least every 90 seconds. The
+        panel is then switched off while nobody is there. The kiosk user must be
+        able to read it.
+      '';
+    };
   };
 
   config = {
@@ -313,13 +383,20 @@ in
         # would type u. A plugged-in keyboard types German too.
         xkb.layout = "de";
 
+        # No DPMS and no screensaver blanking on a timer; kiosk-idle handles idle
+        # instead. -dpms removes the extension altogether, and with it the
+        # `xset dpms force` of kiosk-presence.
         displayManager.xserverArgs = [
           # Touch only, and every touch warps the pointer to where it lands.
           "-nocursor"
-          # No DPMS and no screensaver blanking; kiosk-idle handles idle instead.
-          "-dpms"
           "-s 0"
-        ];
+        ]
+        ++ lib.optional (!hasPresence) "-dpms";
+        serverFlagsSection = lib.mkIf hasPresence ''
+          Option "StandbyTime" "0"
+          Option "SuspendTime" "0"
+          Option "OffTime" "0"
+        '';
         displayManager.lightdm.enable = true;
 
         windowManager.bspwm = {
@@ -368,6 +445,13 @@ in
             ExecStart = "${lib.getExe svkbd} -d -O -g x${toString keyboardHeight}+0-${toString barHeight}";
             ExecStopPost = "${lib.getExe padding} -${toString keyboardHeight}";
           };
+        };
+      }
+      // lib.optionalAttrs hasPresence {
+        # ExecStopPost runs however the unit ends, so a crash never leaves the
+        # panel off with nothing to wake it.
+        kiosk-presence = lib.recursiveUpdate (sessionUnit "Switch the kiosk display by presence" presence) {
+          serviceConfig.ExecStopPost = "-${lib.getExe pkgs.xset} dpms force on";
         };
       };
   };

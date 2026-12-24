@@ -35,18 +35,21 @@ in
 
   # The touch display on HDMI (docs/homelab-haos.md), with the scoreboard of the
   # dartboard whose cameras run here (docs/homelab-autodarts.md).
-  local.kiosk.pages = [
-    {
-      name = "homeassistant";
-      label = "Home Assistant";
-      url = haUrl;
-    }
-    {
-      name = "darts";
-      label = "Darts";
-      url = "https://play.autodarts.io";
-    }
-  ];
+  local.kiosk = {
+    pages = [
+      {
+        name = "homeassistant";
+        label = "Home Assistant";
+        url = haUrl;
+      }
+      {
+        name = "darts";
+        label = "Darts";
+        url = "https://play.autodarts.io";
+      }
+    ];
+    presence = config.sops.templates.kiosk-presence.path;
+  };
 
   sops = {
     defaultSopsFile = ./secrets/sops.yaml;
@@ -57,6 +60,19 @@ in
       "influxdb2/adminPassword" = influxSecret;
       "influxdb2/adminToken" = influxSecret;
       "influxdb2/homeassistantToken" = influxSecret;
+      "mqtt/password" = { };
+    };
+    # mosquitto_sub options, one per line. No blank lines: its parser reads out of
+    # bounds on them.
+    templates.kiosk-presence = {
+      owner = username;
+      content = ''
+        -h ${haIp}
+        -u mqtt
+        -P ${config.sops.placeholder."mqtt/password"}
+        -t presence/display/state
+        -q 1
+      '';
     };
   };
 

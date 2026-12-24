@@ -166,10 +166,10 @@ its bottom edge to switch between them (`modules/nixos/kiosk.nix`). Each page in
 `local.kiosk.pages` (`hosts/homelab/default.nix`) gets its own bspwm desktop and
 its own Chromium in kiosk mode. lightdm logs `admin` straight into that bspwm
 session, whose bspwmrc starts the systemd user units: `kiosk-browser-<page>` for
-each page, `kiosk-bar` (the tab bar, in eww) and `kiosk-idle` (below). Point the
-Home Assistant page at a dashboard path to show a dedicated touch dashboard
-instead of the default one. There is no cursor and no keybinding; the USB touch
-controller needs no setup.
+each page, `kiosk-bar` (the tab bar, in eww), `kiosk-presence` and `kiosk-idle`
+(both below). Point the Home Assistant page at a dashboard path to show a
+dedicated touch dashboard instead of the default one. There is no cursor and no
+keybinding; the USB touch controller needs no setup.
 
 Tapping the other tab switches to it instantly, since both pages keep running.
 Tapping the tab already shown reloads its page by restarting that browser. That
@@ -195,16 +195,30 @@ and restarts. Log in on the screen with the on-screen keyboard:
   cloudflared connects from that same address.
 - **Darts:** with your Autodarts account, then select homelab's board.
 
-After 10 minutes without a touch, `kiosk-idle` dims the picture to black and the
-next touch brings it back. That touch also lands on the page or the tab bar, so
-keep buttons away from where people tap to wake it. A game of darts can run that
-long without anyone touching the panel, so it may go dark mid-game. The
-backlight stays on: the panel powers down its touch controller as soon as the
-HDMI signal stops, so with DPMS nothing could wake it, which is why X runs with
-DPMS off. For the same reason X drives `HDMI-1` at 1920×1080 from the start
-(`xrandrHeads` in `hosts/homelab/default.nix`): X leaves an output dark that was
-disconnected when it started, so a panel switched on after homelab booted would
-otherwise stay black.
+A presence sensor switches the panel on when someone is there and off when nobody
+is. An ESP32 with an LD2410C radar (its firmware is a project of its own,
+`esp32presence`) publishes `ON` or `OFF` to `presence/display/state` on Home
+Assistant's Mosquitto add-on, on every change and every 30 seconds.
+`kiosk-presence` subscribes to that and switches the HDMI signal with DPMS. Home
+Assistant shows the sensor as "Display presence", where you set how far it looks
+and how long it waits before `OFF`, but plays no part in switching the panel.
+
+The sensor is the only thing that can wake the panel, which powers down its touch
+controller as soon as the HDMI signal stops. So when `kiosk-presence` hears
+nothing for 90 seconds, because the sensor, the Wi-Fi, the broker or the VM is
+down, it switches the panel on and leaves the rest to `kiosk-idle`: after 10
+minutes without a touch that dims the picture to black, with the backlight still
+on, and the next touch brings it back. That touch also lands on the page or the
+tab bar, so keep buttons away from where people tap to wake it. While the sensor
+reports someone, `kiosk-idle` never dims.
+
+homelab logs in to the broker as `mqtt`, the user the sensor uses too, with the
+password from `mqtt/password` (docs/secrets.md).
+
+A touch cannot wake a panel without a signal, so X also drives `HDMI-1` at
+1920×1080 from the start (`xrandrHeads` in `hosts/homelab/default.nix`): X leaves
+an output dark that was disconnected when it started, so a panel switched on
+after homelab booted would otherwise stay black.
 
 The display shares the session of `admin`, who has passwordless sudo. Anyone at
 the panel gets those browsers and nothing else, even with a USB keyboard --
@@ -218,7 +232,8 @@ killed. Run these on homelab:
 systemctl --user status 'kiosk-*'                  # as admin
 journalctl --user -u 'kiosk-*'
 sudo systemctl restart display-manager             # restart the whole session
-DISPLAY=:0 xset q                                  # DPMS must say Disabled
+DISPLAY=:0 xset q                                  # DPMS: Standby, Suspend and Off must be 0
+DISPLAY=:0 xset dpms force on                      # switch the panel on by hand
 DISPLAY=:0 xinput list                             # the SiS touch controller
 ```
 

@@ -193,6 +193,11 @@ so they pick this up automatically.
   afterwards makes `influxdb2.service` fail. To change it, create a new
   operator token in the InfluxDB UI, store that here, deploy, then delete the
   old one.
+- `mqtt/password` -- the password of the `mqtt` user on Home Assistant's
+  Mosquitto add-on, with which the touch display follows its presence sensor
+  (docs/homelab-haos.md). The sensor logs in as that user too. After changing it
+  there and here, deploy, then run `systemctl --user restart kiosk-presence` as
+  `admin` on homelab.
 
 ### Replacing the Tailscale secret
 
