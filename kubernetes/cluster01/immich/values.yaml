@@ -2,7 +2,7 @@ image:
   repository: ghcr.io/immich-app/immich-server
   # The machine learning image reuses this tag: Immich releases both together,
   # and one tag means Renovate cannot bump them apart.
-  tag: v4.0.0
+  tag: v4.0.1
 host: photos.derviloper.de
 # Nightly jobs run in this zone, and photos without one in their metadata get it.
 # server01 itself runs UTC.

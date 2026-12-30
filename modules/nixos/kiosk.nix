@@ -24,6 +24,7 @@ let
     ++ [
       "kiosk-bar.service"
       "kiosk-idle.service"
+      "kiosk-keyboard.service"
     ]
     ++ lib.optional hasPresence "kiosk-presence.service";
 
@@ -78,6 +79,12 @@ let
         # --class: the WM_CLASS bspwmrc's rule puts on this page's desktop.
         # --overscroll-history-navigation=0: a sideways swipe would otherwise go
         # back, off the page, with no address bar to return.
+        # --force-renderer-accessibility: Chromium otherwise tells no one when a
+        # text field gets the focus, and the on-screen keyboard would not open.
+        # form-controls is the cheapest mode that does. Without the variable,
+        # Chromium asks the accessibility bus once whether to report at all, and
+        # never does if the bus is still starting, as it is at login.
+        export ACCESSIBILITY_ENABLED=1
         exec chromium \
           --user-data-dir="$profile" \
           --class=kiosk-${page.name} \
@@ -87,6 +94,7 @@ let
           --noerrdialogs \
           --password-store=basic \
           --overscroll-history-navigation=0 \
+          --force-renderer-accessibility=form-controls \
           ${lib.escapeShellArg page.url}
       '';
     };
@@ -120,40 +128,52 @@ let
 
   barHeight = 48;
 
+  # The panel's resolution (xrandrHeads in hosts/homelab/default.nix). Onboard
+  # takes its position from the top left corner only.
+  screenWidth = 1920;
+  screenHeight = 1080;
+
   # Five rows of 76px: large enough to hit with a finger, small enough to leave
   # the page usable above it.
   keyboardHeight = 380;
 
-  # svkbd's German layout, which needs the `de` keymap set below. Without Ctrl,
-  # Win, Alt and Menu: with them, anyone at the panel could close a page
-  # (Ctrl+W), open a window nobody can close (Ctrl+N) or clear the logins
-  # (Ctrl+Shift+Del). AltGr stays, for the @ of an email address.
-  svkbd = (pkgs.svkbd.override { layout = "de"; }).overrideAttrs (old: {
-    postPatch = (old.postPatch or "") + ''
-      sed -i -E '/XK_(Control_[LR]|Super_L|Alt_L|Menu)\b/d; s/(XK_space, )5/\110/' layout.de.h
-    '';
-  });
-
-  # bspwm keeps the bar's strut in the monitor's padding, so the keyboard adds
-  # its height to that and takes it off again, rather than setting a value.
-  padding = pkgs.writeShellApplication {
-    name = "kiosk-padding";
-    runtimeInputs = [ pkgs.bspwm ];
+  # Onboard starts hidden and comes up when a text field gets the focus, or with
+  # the bar's ⌨. The pages shrink to make room: bspwm keeps the bar's strut in the
+  # monitor's padding, so the keyboard adds its height to that and takes it off
+  # again, rather than setting a value. The trap does so however the unit ends.
+  keyboard = pkgs.writeShellApplication {
+    name = "kiosk-keyboard";
+    runtimeInputs = with pkgs; [
+      bspwm
+      glib
+      onboard
+    ];
     text = ''
-      bspc config -m focused bottom_padding \
-        $(($(bspc config -m focused bottom_padding) + $1))
-    '';
-  };
+      pad() {
+        bspc config -m focused bottom_padding \
+          $(($(bspc config -m focused bottom_padding) + $1))
+      }
 
-  # --no-block, as in kiosk-tab.
-  keyboardToggle = pkgs.writeShellApplication {
-    name = "kiosk-keyboard-toggle";
-    text = ''
-      if systemctl --user is-active --quiet kiosk-keyboard.service; then
-        systemctl --user stop --no-block kiosk-keyboard.service
-      else
-        systemctl --user start --no-block kiosk-keyboard.service
-      fi
+      make_room() {
+        shown=false
+        trap 'if $shown; then pad -${toString keyboardHeight}; fi' EXIT
+        while read -r line; do
+          case $line in
+            *"'Visible': <true>"*)
+              $shown || pad ${toString keyboardHeight}
+              shown=true
+              ;;
+            *"'Visible': <false>"*)
+              if $shown; then pad -${toString keyboardHeight}; fi
+              shown=false
+              ;;
+          esac
+        done < <(gdbus monitor --session --dest org.onboard.Onboard \
+          --object-path /org/onboard/Onboard/Keyboard)
+      }
+
+      make_room &
+      exec onboard
     '';
   };
 
@@ -184,7 +204,7 @@ let
               '') cfg.pages
             })
           (button :class "keyboard" :width 160
-                  :onclick "${lib.getExe keyboardToggle}"
+                  :onclick "busctl --user call org.onboard.Onboard /org/onboard/Onboard/Keyboard org.onboard.Onboard.Keyboard ToggleVisible"
             "⌨")))
     '';
 
@@ -378,9 +398,8 @@ in
       xserver = {
         enable = true;
         videoDrivers = [ "modesetting" ];
-        # German, as svkbd's layout assumes: it presses the key a character is on,
-        # without AltGr, so with umlauts on AltGr (de+us, as on desktop01) its ü
-        # would type u. A plugged-in keyboard types German too.
+        # Onboard shows and types whatever layout X uses, and a plugged-in keyboard
+        # types it too.
         xkb.layout = "de";
 
         # No DPMS and no screensaver blanking on a timer; kiosk-idle handles idle
@@ -415,7 +434,63 @@ in
         };
         defaultSession = "none+bspwm";
       };
+
+      # The accessibility bus, over which Chromium reports the focus to Onboard.
+      gnome.at-spi2-core.enable = true;
     };
+
+    # Locked, so that nothing changed at the panel outlives a deploy.
+    programs.dconf.profiles.user.databases = [
+      {
+        lockAll = true;
+        settings = {
+          "org/onboard" = {
+            schema-version = "2.3";
+            use-system-defaults = false;
+            layout = "Compact";
+            theme = "Nightshade";
+            # nixpkgs' defaults are Ubuntu's: its font, with its logo on the Win
+            # key, and an offer to set up GNOME's lock screen.
+            key-label-font = "DejaVu Sans";
+            key-label-overrides = [ "LWIN:Win:super-group" ];
+            xembed-onboard = false;
+            show-status-icon = false;
+          };
+          # Not docked: Onboard would cover the bar, as bspwm publishes no work
+          # area, and bspwm would keep its strut after it is hidden. force-to-top
+          # makes it a window bspwm does not manage.
+          "org/onboard/window" = {
+            docking-enabled = false;
+            force-to-top = true;
+            window-handles = "";
+          };
+          "org/onboard/window/landscape" = lib.mapAttrs (_: lib.gvariant.mkInt32) {
+            x = 0;
+            y = screenHeight - barHeight - keyboardHeight;
+            width = screenWidth;
+            height = keyboardHeight;
+          };
+          "org/onboard/auto-show" = {
+            enabled = true;
+            reposition-method-floating = "none";
+            # Typing on a plugged-in keyboard would keep it away for half an hour.
+            hide-on-key-press = false;
+            tablet-mode-detection-enabled = false;
+          };
+          # No settings window over the page. Its default for disable-keys, not
+          # repeated here, is Ctrl+Alt+F1 to F12: a text console has no keyboard
+          # to leave it with.
+          "org/onboard/lockdown" = {
+            disable-preferences = true;
+            disable-quit = true;
+            disable-touch-handles = true;
+            disable-hover-click = true;
+          };
+          # Without it, Onboard asks in a dialog whether to turn it on.
+          "org/gnome/desktop/interface".toolkit-accessibility = true;
+        };
+      }
+    ];
 
     systemd.user.services =
       lib.listToAttrs (
@@ -429,23 +504,7 @@ in
       // {
         kiosk-bar = sessionUnit "Tab bar of the kiosk display" bar;
         kiosk-idle = sessionUnit "Dim the kiosk display to black when idle" idle;
-
-        # Shown and hidden by the bar's ⌨, just above it; the pages shrink to make
-        # room. ExecStopPost runs however svkbd ends, so the padding always comes
-        # off again. Not restarted: a keyboard nobody asked for would only be in
-        # the way.
-        kiosk-keyboard = {
-          description = "On-screen keyboard of the kiosk display";
-          partOf = [ "graphical-session.target" ];
-          after = [ "graphical-session.target" ];
-          serviceConfig = {
-            ExecStartPre = "${lib.getExe padding} ${toString keyboardHeight}";
-            # -d: a dock, which bspwm neither tiles nor focuses. -O: no long-press
-            # overlays, which the German layout does not use.
-            ExecStart = "${lib.getExe svkbd} -d -O -g x${toString keyboardHeight}+0-${toString barHeight}";
-            ExecStopPost = "${lib.getExe padding} -${toString keyboardHeight}";
-          };
-        };
+        kiosk-keyboard = sessionUnit "On-screen keyboard of the kiosk display" keyboard;
       }
       // lib.optionalAttrs hasPresence {
         # ExecStopPost runs however the unit ends, so a crash never leaves the
