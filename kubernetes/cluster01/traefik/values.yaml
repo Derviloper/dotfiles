@@ -56,11 +56,12 @@ ports:
             - "*.derviloper.de"
     forwardedHeaders:
       trustedIPs: *cloudflare-ips
-    # Time to receive a whole request, body included. The default 60s cuts off
-    # Immich uploads from slow connections.
+    # Time to receive a whole request, body included. Immich uploads each video in
+    # one request, so this must outlast the largest one on a slow connection; past
+    # it the app reports "Bad Gateway".
     transport:
       respondingTimeouts:
-        readTimeout: 600s
+        readTimeout: 4h
 extraObjects:
   # Refuses any connection that is not from Cloudflare's edge: the origin IP is
   # public, and with the right Host header anyone could skip Cloudflare. Every
